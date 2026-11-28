@@ -161,6 +161,14 @@ final readonly class LearningNoteService
         if ($existing !== null) {
             $this->assertStoredLineage($root, $existing);
         }
+        if ($scope === [] && $existing === null) {
+            throw new ValidationException(
+                $root,
+                null,
+                $selected[0]->id,
+                'LearningNote source Findings have no scope; add a validated Finding for the same pattern_key whose scope names the lesson\'s home',
+            );
+        }
         $existingProjection = $existing === null ? null : $this->project($existing, $projectRoot);
         $overlapCandidates = [];
         foreach ($this->noteRepository->loadActive($root) as $note) {

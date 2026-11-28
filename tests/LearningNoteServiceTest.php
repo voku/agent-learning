@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace voku\AgentLearning\Tests;
 
 use PHPUnit\Framework\TestCase;
+use voku\AgentLearning\LearningNote;
 use voku\AgentLearning\LearningNoteContent;
 use voku\AgentLearning\LearningNoteDraft;
 use voku\AgentLearning\LearningNoteEvidenceState;
@@ -12,6 +13,7 @@ use voku\AgentLearning\LearningNoteRepository;
 use voku\AgentLearning\LearningNoteRepositoryEvidence;
 use voku\AgentLearning\LearningNoteService;
 use voku\AgentLearning\LearningNoteStatus;
+use voku\AgentLearning\RecordIdGenerator;
 use voku\AgentLearning\ValidationException;
 
 final class LearningNoteServiceTest extends TestCase
@@ -83,6 +85,79 @@ final class LearningNoteServiceTest extends TestCase
         $this->expectException(ValidationException::class);
         $this->expectExceptionMessage('must be classified ADD_LEARNING_NOTE');
         (new LearningNoteService())->prepare($root, ['finding.2026-08-31.001'], $projectRoot);
+    }
+
+    public function testPrepareRejectsEmptyInheritedScope(): void
+    {
+        [$root, $projectRoot] = $this->root();
+        $this->writeFinding($root, 'finding.2026-08-31.001', 'workflow.project-layout', '');
+
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('source Findings have no scope');
+        (new LearningNoteService())->prepare($root, ['finding.2026-08-31.001'], $projectRoot);
+    }
+
+    public function testPublishWithEmptyScopeLeavesNoNoteBehind(): void
+    {
+        [$root, $projectRoot] = $this->root();
+        $this->writeFinding($root, 'finding.2026-08-31.001', 'workflow.project-layout', '');
+
+        try {
+            (new LearningNoteService())->publish($root, new LearningNoteDraft(
+                sourceFindings: ['finding.2026-08-31.001'],
+                sourceProposals: [],
+                tags: [],
+                repositoryEvidence: [],
+                content: $this->content('Use the owner API.'),
+            ), $projectRoot);
+            self::fail('publish must reject an empty scope');
+        } catch (ValidationException $exception) {
+            self::assertStringContainsString('source Findings have no scope', $exception->getMessage());
+        }
+
+        self::assertSame([], glob($root . '/notes/active/*') ?: []);
+        self::assertSame([], (new LearningNoteRepository())->loadActive($root));
+    }
+
+    public function testRepositoryRejectsInvalidNoteBeforeWriting(): void
+    {
+        [$root, $projectRoot] = $this->root();
+        $this->writeFinding($root, 'finding.2026-08-31.001', 'workflow.project-layout', 'src/Workflow/');
+        $projection = (new LearningNoteService())->publish($root, new LearningNoteDraft(
+            sourceFindings: ['finding.2026-08-31.001'],
+            sourceProposals: [],
+            tags: [],
+            repositoryEvidence: [],
+            content: $this->content('Use the owner API.'),
+        ), $projectRoot);
+        $repository = new LearningNoteRepository();
+        $note = $repository->findActive($root, $projection->id);
+        self::assertNotNull($note);
+
+        $invalidId = (new RecordIdGenerator())->generate('learning-note');
+        $invalid = new LearningNote(
+            id: $invalidId,
+            patternKey: $note->patternKey,
+            status: LearningNoteStatus::ACTIVE,
+            scope: [],
+            tags: [],
+            sourceFindings: $note->sourceFindings,
+            sourceProposals: [],
+            validationCase: $note->validationCase,
+            repositoryEvidence: [],
+            content: $note->content,
+            createdAt: $note->createdAt,
+            updatedAt: $note->updatedAt,
+        );
+
+        try {
+            $repository->publish($root, $invalid);
+            self::fail('repository publish must reject an empty scope');
+        } catch (ValidationException $exception) {
+            self::assertStringContainsString('scope must not be empty', $exception->getMessage());
+        }
+        self::assertFileDoesNotExist($root . '/notes/active/' . $invalidId . '.json');
+        self::assertSame([], glob($root . '/notes/active/.*.tmp.*') ?: []);
     }
 
     public function testSourceDriftBecomesReviewNeededWithoutMutation(): void
@@ -275,7 +350,7 @@ final class LearningNoteServiceTest extends TestCase
             'session' => 'session_TEST-54',
             'created_at' => '2026-08-31T20:00:00+00:00',
             'created_by' => 'test',
-            'scope' => [$scope],
+            'scope' => $scope === '' ? [] : [$scope],
             'observation' => 'A consumer reconstructed owner behavior.',
             'evidence' => [['type' => 'manual_verification', 'summary' => 'Reproduced in the test fixture.']],
             'hypothesis' => 'The missing owner boundary causes drift.',
