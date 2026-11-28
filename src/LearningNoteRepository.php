@@ -101,6 +101,8 @@ final class LearningNoteRepository
         }
 
         $path = $directory . '/' . $note->id . '.json';
+        // Validate with the same rules as read() so a rejected note never lands in storage.
+        $this->parse($note->toArray(), $path);
         $encoded = json_encode(
             $note->toArray(),
             JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,

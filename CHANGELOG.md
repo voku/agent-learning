@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `agent-learning-note publish` no longer leaves an invalid note in `notes/active/` when the note fails validation (#213). `LearningNoteRepository::publish()` now checks the record with the same rules as reading it back before the atomic write, so a rejected note is never written. `prepare` (and therefore `publish`) rejects a new note whose source Findings all have an empty `scope`, and says to add a validated Finding for the same `pattern_key` whose scope names the lesson's home. Before, `prepare` returned `"scope": []`, `publish` wrote the file, and every later `prepare`, `publish` or `validate` on the root failed on it until it was removed by hand. Updating an existing note whose stored scope is non-empty is unchanged.
+
 ## [0.23.0] - 2026-11-21
 
 ### Fixed
