@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Dream reports stale scope paths of active guidance (#217). For an approved or applied proposal whose `scope` names a path that no longer exists under the project root, the new read-only `ScopePathMaintenanceResolver` reads the project's Git rename history. One current location becomes a `guidance_scope_rescope_candidate` warning (`<proposal>:scope:<old> -> <new>`; a moved directory is recognised from the moves of the files below it, and rename chains are followed). A deleted path, a path without rename history (or outside a Git work tree), or a path that moved to several places becomes `guidance_scope_maintenance_required`, with the candidates listed and no path invented. The lesson is never rewritten, re-scoped or retired automatically, and nothing blocks: re-scoping stays a reviewed proposal update. Retired guidance and scopes that still exist get no signal.
+
 ## [0.23.1] - 2026-11-29
 
 ### Fixed
