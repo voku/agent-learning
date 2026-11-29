@@ -18,7 +18,10 @@
     "decision-history",
     "ai",
     "llm",
-    "memory"
+    "memory",
+    "deterministic",
+    "agent-loop",
+    "ai-agents"
   ],
   "authors": [
     {
