@@ -5,7 +5,7 @@ The validation rules every Finding, Proposal and constraint manifest must satisf
 ## Validation specifications
 
 ### Finding Validation
-1. **Finding ID**: Must match `finding.YYYY-MM-DD.NNN`.
+1. **Finding ID**: Must match `finding.YYYY-MM-DD.<suffix>`, where the suffix is six lowercase hex characters (what [RecordIdGenerator](../src/RecordIdGenerator.php) generates) or a legacy three-digit `NNN`.
 2. **Created At**: Must be a valid ISO 8601/Atom timestamp string.
 3. **Task ID**: Must match the configured task ID pattern (passed via `$taskIdPattern` to the [FindingValidator](../src/FindingValidator.php) constructor; defaults to `FindingValidator::DEFAULT_TASK_ID_PATTERN`: any id that starts with a letter or digit and continues with letters, digits, `.`, `_` or `-`, in any letter case, plus `TODO@<ref>`).
 4. **Observation/Hypothesis Separation**: Both must be non-empty strings and cannot be identical.
@@ -19,22 +19,25 @@ The validation rules every Finding, Proposal and constraint manifest must satisf
    - `archived` preserves the prior validation state and may use any supported `validation_status`.
    - A `validation_status=validated` finding requires a non-empty `validated_conclusion`.
    - The `validated_conclusion` must not be identical to the hypothesis.
+8. **Evidence**: The `evidence` list must be non-empty, and each item must use a supported type with that type's required fields (for example `file_reference` needs `path` and a positive integer `line`; `test_result` and `phpstan_result` need `command` and `summary`), as enforced by [EvidenceValidator](../src/EvidenceValidator.php).
 
 ### Proposal Validation
-1. **Proposal ID**: Must match `proposal.YYYY-MM-DD.NNN`.
+1. **Proposal ID**: Must match `proposal.YYYY-MM-DD.<suffix>`, with the same six-hex or legacy three-digit suffix as Finding IDs.
 2. **Created At**: Must be a valid ISO 8601/Atom timestamp string.
 3. **Mutations Constraint**: Fields `mutations`, `changes`, or `targets` must contain at most 1 item to prevent overly broad proposals.
 4. **Source Findings**: Must have at least 1 referenced source finding.
 5. **Action-Specific Constraints**:
    - If not a `NO_DURABLE_LEARNING` action: requires `target_type`, `target`, `scope` (non-empty list), `boundary` (non-empty), and `validation` checklist.
    - `ADD` action requires `new` wording.
+   - A proposal with a `constraint` specification (`target_type=constraint`) may omit top-level `boundary` and `new`; when `target`, `scope` or `validation` are omitted they are taken from the constraint's rule identifier, scope and validation commands.
    - `DELETE` action requires `old` wording.
    - `REPLACE` action requires both `old` and `new` wording.
 6. **Status Constraints**:
    - Proposal `action` describes the requested durable change (`ADD`, `DELETE`, `REPLACE`, `REJECT`, `NO_DURABLE_LEARNING`).
-   - Proposal `status` describes the human lifecycle decision (`candidate`, `approved`, `rejected`, `applied`, `retired`).
+   - Proposal `status` describes the human lifecycle decision (`candidate`, `approved`, `rejected`, `applied`, `retired`, `acknowledged`).
    - Durable actions (`ADD`, `DELETE`, `REPLACE`) may be `candidate`, `approved`, `rejected`, `applied`, or `retired`.
-   - `REJECT` and `NO_DURABLE_LEARNING` may only be `candidate` or `rejected`.
+   - `NO_DURABLE_LEARNING` may only be `candidate`, `rejected` or `acknowledged`.
+   - `REJECT` may only be `candidate` or `rejected`.
    - `APPROVED`, `APPLIED`, or `RETIRED` proposal requires `approved_by` and `approved_at` timestamp.
    - `REJECTED` proposal or a `REJECT` action requires a non-empty `reason`.
    - `RETIRED` proposal requires a non-empty `reason`. Retirement only applies to a previously `APPLIED` proposal whose durable change is now fully captured in its target skill/doc/memory home; `voku/agent-recall-compiler`'s `loadActiveGuidance()` only scans `proposals/approved/` and `proposals/applied/`, so a retired proposal stops being read into every future active recall guidance pool without needing any change in that package.
@@ -69,7 +72,7 @@ Learning roots may define `config.json` to avoid hard-coding one repository layo
 Relative paths in `config.json` are resolved from the learning root. CLI options `--project-root`, `--constraint-generation-dir`, and `--active-constraints-dir` override `config.json` for one run. A relative `--project-root` (like a relative `--root`) is resolved from the current working directory, so `--project-root .` from the project directory names that directory; a missing directory is reported as such. `--constraint-generation-dir` and `--active-constraints-dir` remain relative to the learning root. Without `project_root` configuration, the project root is the directory above `.agent-loop/learning` when the learning root has that name, and the learning root itself otherwise; a root such as `infra/doc/agent-learning` therefore needs `"project_root": "../../.."` as shown above.
 
 ### Redaction Constraints
-All keys and values are checked using [RedactionGuard](../src/RedactionGuard.php) against secret assignment patterns. Any matches of standard credential assignments (e.g. `password`, `token`, `api_key`, `ms-Mcs-AdmPwd` patterns) throw a validation exception.
+Records are checked with [RedactionGuard](../src/RedactionGuard.php): it matches the text of each value (the `json_encode` output for an array) against one pattern, a credential keyword (`password`, `token`, `api_key`/`api-key`/`apikey`, `ms-Mcs-AdmPwd`) followed by optional whitespace, `=` or `:`, and a value. A match throws a validation exception. Only that assignment form is detected: a JSON field such as `{"token": "..."}` (the closing quote sits between keyword and colon) and secrets in other shapes pass this check and need separate review.
 
 ## JSON structure formats
 
