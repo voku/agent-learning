@@ -149,6 +149,72 @@ final class RunLearningDecisionStoreTest extends TestCase
         self::assertSame($binding['reviewEvidenceSha256'], $archived['review_evidence_sha256'] ?? null);
     }
 
+    /**
+     * An unbound legacy decision signed by the reserved pseudo-actor is replaced, and archived,
+     * by a named decision at a complete evidence boundary (the only kind Loop records). An
+     * unbound replacement has no boundary to replace it at and stays refused.
+     */
+    public function testUnboundLegacyReservedDecisionIsReplacedOnlyByABoundNamedDecision(): void
+    {
+        $store = new RunLearningDecisionStore($this->root);
+        $runId = 'run:ABC-132:deadbeef';
+        $legacy = $store->record(
+            $runId,
+            RunLearningDecisionStatus::NO_DURABLE_LEARNING,
+            'fixture-reviewer',
+            'Historical unbound decision from a pre-binding release.',
+        );
+        $legacyData = json_decode((string) file_get_contents($legacy->path), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($legacyData);
+        self::assertNull($legacyData['contract_revision'] ?? null);
+        $legacyData['decided_by'] = 'standing:legacy-actor';
+        self::assertNotFalse(file_put_contents(
+            $legacy->path,
+            json_encode($legacyData, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT) . "\n",
+        ));
+
+        try {
+            $store->record(
+                $runId,
+                RunLearningDecisionStatus::FOLLOW_UP_REQUIRED,
+                'named-reviewer',
+                null,
+                [],
+                'issue://voku/agent-loop/1350',
+            );
+            self::fail('An unbound replacement has no evidence boundary to replace the legacy decision at.');
+        } catch (RuntimeException $exception) {
+            self::assertStringContainsString('already has a different durable learning decision', $exception->getMessage());
+        }
+        self::assertSame('standing:legacy-actor', $store->find($runId)?->decidedBy);
+
+        $binding = [
+            'contractRevision' => 2,
+            'implementationSnapshot' => 'sha256:' . str_repeat('a', 64),
+            'validationEvidenceSha256' => 'sha256:' . str_repeat('b', 64),
+            'reviewEvidenceSha256' => 'sha256:' . str_repeat('c', 64),
+        ];
+        $replacement = $store->record(
+            $runId,
+            RunLearningDecisionStatus::FOLLOW_UP_REQUIRED,
+            'named-reviewer',
+            null,
+            [],
+            'issue://voku/agent-loop/1350',
+            ...$binding,
+        );
+
+        self::assertSame('named-reviewer', $replacement->decidedBy);
+        $current = (new RunLearningDecisionStore($this->root))->find($runId);
+        self::assertNotNull($current);
+        self::assertSame($replacement->toArray(), $current->toArray());
+        $archive = glob(dirname($store->path($runId)) . '/archive/' . hash('sha256', $runId) . '/*.json') ?: [];
+        self::assertCount(1, $archive);
+        $archived = json_decode((string) file_get_contents($archive[0]), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('standing:legacy-actor', $archived['decided_by'] ?? null);
+        self::assertNull($archived['contract_revision'] ?? null);
+    }
+
     public function testDifferentNamedDecisionAtSameCompleteBindingRemainsImmutable(): void
     {
         $store = new RunLearningDecisionStore($this->root);
