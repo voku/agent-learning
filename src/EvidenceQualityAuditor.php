@@ -8,6 +8,11 @@ use DateTimeImmutable;
 
 final class EvidenceQualityAuditor
 {
+    public function __construct(
+        private readonly ScopePathMaintenanceResolver $scopePaths = new ScopePathMaintenanceResolver(),
+    ) {
+    }
+
     /**
      * @param array<string, Finding> $findingsById
      * @param array<string, Proposal> $proposalsById
@@ -114,7 +119,63 @@ final class EvidenceQualityAuditor
             );
         }
 
+        if ($projectRoot !== null) {
+            array_push($warnings, ...$this->staleScopeWarnings($proposalsById, $projectRoot));
+        }
+
         usort($warnings, static fn (DreamWarning $a, DreamWarning $b): int => $a->code <=> $b->code);
+
+        return $warnings;
+    }
+
+    /**
+     * Active guidance whose scope names a path that no longer exists (agent-learning#217).
+     * The lesson stays valid; only its scope is stale. Never rewrites or retires guidance.
+     *
+     * @param array<string, Proposal> $proposalsById
+     * @return list<DreamWarning>
+     */
+    private function staleScopeWarnings(array $proposalsById, string $projectRoot): array
+    {
+        $rescope = [];
+        $maintenance = [];
+        foreach ($proposalsById as $proposal) {
+            if (!in_array($proposal->status, [ProposalStatus::APPROVED, ProposalStatus::APPLIED], true)) {
+                continue;
+            }
+            foreach ($proposal->scope as $scopePath) {
+                $resolution = $this->scopePaths->resolve($projectRoot, $scopePath);
+                if ($resolution === null) {
+                    continue;
+                }
+                if ($resolution['state'] === ScopePathMaintenanceResolver::RESCOPE_CANDIDATE) {
+                    $rescope[] = $proposal->id . ':scope:' . $resolution['path'] . ' -> ' . $resolution['candidate'];
+                } else {
+                    $maintenance[] = $proposal->id . ':scope:' . $resolution['path'] . ' (' . $resolution['state']
+                        . ($resolution['candidates'] === [] ? '' : ': ' . implode(', ', $resolution['candidates'])) . ')';
+                }
+            }
+        }
+
+        $warnings = [];
+        if ($rescope !== []) {
+            sort($rescope);
+            $warnings[] = new DreamWarning(
+                'guidance_scope_rescope_candidate',
+                'Active guidance is scoped to a path that Git history shows was moved; the lesson itself is not invalidated.',
+                $this->bounded($rescope),
+                'Review the proposed current path and re-scope the guidance through a reviewed proposal update, keeping its lesson, provenance and lineage.',
+            );
+        }
+        if ($maintenance !== []) {
+            sort($maintenance);
+            $warnings[] = new DreamWarning(
+                'guidance_scope_maintenance_required',
+                'Active guidance is scoped to a path that no longer exists and has no single current location in Git rename history.',
+                $this->bounded($maintenance),
+                'Choose a durable scope or example by hand, or record why the path is intentionally gone; do not retire the lesson only because its path moved.',
+            );
+        }
 
         return $warnings;
     }
