@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Validation
+
+- A regression test pins how `RunLearningDecisionStore` recovers an unbound legacy decision signed by the reserved `standing:` pseudo-actor. A named decision at a complete evidence boundary replaces it and archives the legacy record. Every Loop caller records such a decision. An unbound replacement stays refused, because it has no boundary to replace the record at. No behaviour changed; this answers voku/agent-loop#1350 item 3, which assumed such an artifact would be refused.
+
 ## [0.23.2] - 2026-11-29
 
 ### Added
