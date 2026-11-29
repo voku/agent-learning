@@ -1,7 +1,5 @@
 # Agent Learning (`voku/agent-learning`)
 
-Reviewable finding, precedent, proposal, redaction, and decision-history tooling for coding-agent learning loops.
-
 [![Build Status](https://github.com/voku/agent-learning/actions/workflows/ci.yml/badge.svg)](https://github.com/voku/agent-learning/actions)
 [![Latest Stable Version](https://poser.pugx.org/voku/agent-learning/v/stable)](https://packagist.org/packages/voku/agent-learning)
 [![Total Downloads](https://poser.pugx.org/voku/agent-learning/downloads)](https://packagist.org/packages/voku/agent-learning)
@@ -11,42 +9,98 @@ Reviewable finding, precedent, proposal, redaction, and decision-history tooling
 [![GitHub Stars](https://img.shields.io/github/stars/voku/agent-learning?style=flat-square)](https://github.com/voku/agent-learning/stargazers)
 [![GitHub Forks](https://img.shields.io/github/forks/voku/agent-learning?style=flat-square)](https://github.com/voku/agent-learning/network/members)
 
-This library provides core domain logic and validation classes to support structured post-session learning for coding agents. It separates raw experiences (Findings), reusable solved-case precedent (LearningNotes), and potential guideline changes (Proposals), keeping the agent's knowledge extraction workflow structured, secure, and fully auditable.
+**A PHP library and CLI that keeps what coding agents learn reviewable: raw observations become validated Findings, reusable precedent becomes LearningNotes, and every change to durable guidance goes through a human-decided Proposal.**
 
-## Where to work in this repository
+- Findings separate observation, hypothesis and validated conclusion; confidence is never validation.
+- Guidance changes (`MEMORY.md`, skills, hard constraints) need a reviewed Proposal and leave an append-only decision history.
+- Redaction, lineage and lifecycle rules are enforced by validators, not by convention.
+- Maintenance (`dream`, `guidance-evaluate`) surfaces candidates and uncertainty; it never approves or applies anything on its own.
 
-Learning records outlive a working Session, but they do not authorize workflow actions. For a change, start with the narrowest record owner and its validation:
+Part of the [Agent Loop](https://github.com/voku/agent-loop) toolchain: owns durable Learning records and their transitions. [`voku/agent-recall-compiler`](https://github.com/voku/agent-recall-compiler) reads approved guidance and LearningNotes as task context, and workflow hosts such as [`voku/agent-loop`](https://github.com/voku/agent-loop) decide when a Learning transition is requested. This package has no runtime `agent-*` dependency.
 
-| Concern | Source of truth |
-| --- | --- |
-| Finding intake and validation | [`src/Finding.php`](src/Finding.php), [`src/FindingRepository.php`](src/FindingRepository.php) and [`src/FindingValidator.php`](src/FindingValidator.php) |
-| Durable case precedent | [`src/LearningNote.php`](src/LearningNote.php) and [`src/LearningNoteRepository.php`](src/LearningNoteRepository.php) |
-| Reviewed guidance changes | [`src/Proposal.php`](src/Proposal.php), [`src/ProposalRepository.php`](src/ProposalRepository.php) and [`src/ConstraintPromotionValidator.php`](src/ConstraintPromotionValidator.php) |
-| Maintenance and usage signals | [`src/DreamService.php`](src/DreamService.php), [`src/GuidanceUsageProjector.php`](src/GuidanceUsageProjector.php) and [guidance evaluation](docs/guidance-evaluation.md) |
-| Real behavior and fixtures | [`tests/`](tests/) and [`examples/`](examples/) |
+## Contents
 
-Treat generated candidates and usage counts as evidence for review, never as automatically approved project policy.
+- [Install](#install)
+- [Quickstart](#quickstart)
+- [CLI overview](#cli-overview)
+- [Key concepts](#key-concepts)
+- [Shipped skills and PackageResources](#shipped-skills-and-packageresources)
+- [Core classes and APIs](#core-classes-and-apis)
+- [Validation specifications](#validation-specifications)
+- [JSON structure formats](#json-structure-formats)
+- [What this package does not own](#what-this-package-does-not-own)
+- [Documentation](#documentation)
+- [Part of the Agent Loop toolchain](#part-of-the-agent-loop-toolchain)
+- [Development and testing](#development-and-testing)
 
-## Requirements
+## Install
+
+```bash
+composer require voku/agent-learning
+```
 
 | Requirement | Version |
 | --- | --- |
 | PHP | `^8.3` |
 | ext-json | `*` |
 
-## Installation
+The package exposes two CLIs: `vendor/bin/agent-learning` (Findings, Proposals, constraints, maintenance) and `vendor/bin/agent-learning-note` (LearningNote authoring). Run `vendor/bin/agent-learning help` for every command and option.
+
+## Quickstart
+
+Capture an observation, have a reviewer validate it, and build the consolidation input for an LLM or human reviewer. Without `--root`, the CLI discovers `.agent-loop/learning` from the current directory; a directory counts as a learning root once it has a `findings/`, `proposals/`, `history/` or `templates/` subdirectory.
 
 ```bash
-composer require voku/agent-learning
+mkdir -p .agent-loop/learning/findings
+
+# 1. Capture an unverified report as a candidate Finding
+vendor/bin/agent-learning finding-capture \
+  --id finding.2026-11-29.001 \
+  --task DEMO-1 --by dev \
+  --observation "CI failed because composer.lock was out of date." \
+  --hypothesis "Running composer validate --strict before pushing catches a stale lock file." \
+  --evidence "CI log of the failed run"
+
+# 2. A reviewer validates it with an explicit conclusion
+vendor/bin/agent-learning finding-transition finding.2026-11-29.001 validated \
+  --by reviewer \
+  --conclusion "composer validate --strict reports the stale lock file locally."
+
+# 3. Check the root and see what still needs handling
+vendor/bin/agent-learning validate
+vendor/bin/agent-learning finding-queue
+
+# 4. Build consolidation input (classification + Proposal) for the validated finding
+vendor/bin/agent-learning prepare --task DEMO-1 --output consolidation-prompt.md
 ```
 
-The package exposes the standalone CLI:
+Output of steps 3 and 4 (paths shortened):
 
-```bash
-vendor/bin/agent-learning
+```text
+Validated agent learning root: /path/to/project/.agent-loop/learning
+Findings: 1
+Proposals: 0
+Recall selections: 0
+Guidance outcomes: 0
+Active constraints: 0
+Findings needing handling: 1
+
+finding.2026-11-29.001 [task DEMO-1] (0d old)
+  conclusion: composer validate --strict reports the stale lock file locally.
+  allowed: consolidated, superseded, archived
+  signals: no_proposal
+Selected findings: 1
+- finding.2026-11-29.001 (DEMO-1)
+Wrote consolidation input: consolidation-prompt.md
 ```
 
-## Quick Start
+`finding-capture` and `finding-transition` print the record as JSON, including its `available_actions`. Nothing in this flow approves guidance: the consolidation result is imported with `proposal-import` as a *candidate* Proposal and still needs `proposal-approve` / `proposal-reject` by a human. For PHP hosts, see [PHP embedding](docs/php-embedding.md); for the full consumer workflow, see the [`agent-learning-consumer`](resources/skills/agent-learning-consumer/SKILL.md) skill.
+
+## CLI overview
+
+Examples below pass an explicit `--root`; omit it to use the discovered root. `--root` may name the learning root itself, or a project directory whose `.agent-loop/init.json` sets `paths.learning_root` or that contains `.agent-loop/learning`. Without `--root`, the CLI looks for the same two locations from the current directory upward.
+
+Review queues and maintenance:
 
 ```bash
 # Validate findings, proposals, and decision history
@@ -61,7 +115,7 @@ vendor/bin/agent-learning finding-queue --root=infra/doc/agent-learning --probe=
 # Consolidate validated findings whose proposals are all decided (preview first)
 vendor/bin/agent-learning finding-reconcile --root=infra/doc/agent-learning --dry-run
 
-# Check validated findings backlog waiting for consolidation
+# Check validated findings backlog waiting for consolidation (exits non-zero while any remain)
 vendor/bin/agent-learning backlog --root=infra/doc/agent-learning
 
 # Run the deterministic maintenance audit (Dream report)
@@ -72,28 +126,36 @@ vendor/bin/agent-learning history-rebuild --root=infra/doc/agent-learning
 vendor/bin/agent-learning history-status --root=infra/doc/agent-learning
 ```
 
-## Shipped Assets & PackageResources
+Consolidation, constraints and usage evaluation:
 
-The package ships 6 first-party workflow skills under `resources/skills/`:
-- `agent-hard-constraint-author`
-- `agent-learning-consumer`
-- `agent-learning-ctx-evidence`
-- `agent-learning-maintainer`
-- `agent-learning-note`
-- `agent-skill-promotion`
-
-Consumers and tool integrations can resolve them programmatically without hard-coding filesystem paths:
-
-```php
-use voku\AgentLearning\PackageResources;
-
-$skillsRoot = PackageResources::skillsRoot();
-// returns /path/to/vendor/voku/agent-learning/resources/skills
+```bash
+vendor/bin/agent-learning prepare --root infra/doc/agent-learning --task PROJECT-1234 --task GH-158
+vendor/bin/agent-learning prepare --root infra/doc/agent-learning --finding finding.2026-06-08.001 --scope src/Auth --since 2026-06-01
+vendor/bin/agent-learning proposal-validate --root infra/doc/agent-learning --proposal proposal.2026-06-08.001.json
+vendor/bin/agent-learning constraint-export --root infra/doc/agent-learning --proposal proposal.2026-06-08.001.json
+vendor/bin/agent-learning constraint-activate --root infra/doc/agent-learning --proposal proposal.2026-06-08.001.json
+vendor/bin/agent-learning constraint-loop --root infra/doc/agent-learning proposal.2026-06-08.001 --by lars --commit working-tree --validation infra/doc/agent-learning/validation-results/proposal.2026-06-08.001.json --approve-candidate
+vendor/bin/agent-learning guidance-evaluate --root infra/doc/agent-learning --selection-history history/recall-selections.jsonl --outcome-history history/outcomes.jsonl
 ```
+
+LearningNotes:
+
+```bash
+vendor/bin/agent-learning-note prepare --root infra/doc/agent-learning --finding finding.2026-06-08.001 --project-root .
+vendor/bin/agent-learning-note publish --root infra/doc/agent-learning --input learning-note-candidate.json --project-root .
+vendor/bin/agent-learning-note status --root infra/doc/agent-learning --project-root .
+vendor/bin/agent-learning-note retire --root infra/doc/agent-learning learning-note.tests.add-before-change --reason "Superseded by reviewed current guidance."
+```
+
+`agent-learning-note prepare` emits only owner-validated authoring inputs. `publish` revalidates source Finding lineage, redaction, duplicate pattern ownership, schema, and repository evidence before atomically writing a durable note. `status` exposes typed currentness without making callers parse private storage.
+
+`prepare` prints the selected finding IDs before writing the prompt. Empty selections fail unless `--allow-empty` is passed. If `templates/consolidation-prompt.md` exists under the learning root, its content is appended to the generated consolidation input as a project-specific prompt addendum.
+
+Zero-byte `.json` files are treated as extraction placeholders and skipped. Non-empty finding, proposal, and history records are validated strictly.
 
 ---
 
-## Key Concepts
+## Key concepts
 
 ### Findings
 A **Finding** represents a single raw experience or observation captured from a task session. It stores:
@@ -197,9 +259,9 @@ vendor/bin/agent-learning dream \
   --dry-run
 ```
 
-Use `--format=json` for CI. The report has no generated timestamp, so equivalent immutable inputs yield byte-stable output. It reports outcome completeness, active guidance by tier, candidate queue age, suppressed decisions, outcome signals, and median finding-to-human-decision time. `--project-root` is optional because the learning-root configuration and legacy layout resolver determine it by default.
+Use `--format=json` for CI. The report has no generated timestamp, so equivalent immutable inputs yield byte-stable output. It reports outcome completeness, active guidance by tier, candidate queue age, suppressed decisions, outcome signals, and median finding-to-human-decision time. `--project-root` is optional because the learning-root configuration and default layout determine it.
 
-### Compact history projections
+### Guidance consistency audit
 
 To find places where written guidance disagrees with the repository or repeats itself, list the machine-checkable facts and review them as one table:
 
@@ -208,6 +270,8 @@ vendor/bin/agent-learning guidance-consistency --source AGENTS.md --source 'infr
 ```
 
 Rows are candidates (a missing path, duplicated wording), never verdicts; contradictions between differently worded statements still need a human or model reading.
+
+### Compact history projections
 
 Raw findings, proposals, and event histories remain the audit source. Create compact, reproducible working views only with an explicit write command:
 
@@ -218,9 +282,41 @@ vendor/bin/agent-learning history-status --root infra/doc/agent-learning
 
 `history-rebuild` writes `history/active-guidance.snapshot.json`, `history/chronicle.jsonl`, and `history/projection-manifest.json`. The snapshot contains only approved/applied guidance; the chronicle records bounded lifecycle summaries for retired, rejected, acknowledged, superseded, archived, invalidated, and consolidated material. Both retain source IDs and content digests. The manifest hashes every raw input, so `history-status` fails clearly after source or projection corruption; rebuild to recover from any complete immutable source history. Dream reports expose source files/bytes, projection size, compression ratio, and an opt-in rebuild measurement via `--include-runtime`.
 
+### Guidance usage evaluation
+
+`guidance-evaluate` consumes immutable event histories produced by `voku/agent-recall-compiler`, rebuilds deterministic usage summaries, and prints conservative decisions for finding-to-memory, memory-to-skill, skill-to-constraint, and stale/replacement review paths.
+
+It does not edit `MEMORY.md`, skills, active constraints, PHPStan configuration, or CI. With `--write-candidates`, it may write only reviewable proposal files under `proposals/candidate/`; no proposal is approved, applied, or activated automatically.
+
+Schema details, policy gates, and duplicate behavior are documented in [`docs/guidance-evaluation.md`](docs/guidance-evaluation.md). A complete findings-to-memory-to-skill-promotion fixture is available under [`examples/guidance-evaluation`](examples/guidance-evaluation).
+
 ---
 
-## Core Classes & APIs
+## Shipped skills and PackageResources
+
+The package ships 6 first-party workflow skills under `resources/skills/`:
+
+| Skill | Use it for |
+| --- | --- |
+| [`agent-hard-constraint-author`](resources/skills/agent-hard-constraint-author/SKILL.md) | End users promoting validated findings into executable PHPStan, PHP-CS-Fixer, test, or CI constraints. |
+| [`agent-learning-consumer`](resources/skills/agent-learning-consumer/SKILL.md) | End users setting up a learning root, capturing findings, validating proposals, and preparing consolidation input. |
+| [`agent-learning-ctx-evidence`](resources/skills/agent-learning-ctx-evidence/SKILL.md) | Using ctx-backed local agent-history search as bounded evidence references without importing raw transcripts. |
+| [`agent-learning-maintainer`](resources/skills/agent-learning-maintainer/SKILL.md) | Maintainers changing `voku/agent-learning` source, tests, docs, or local vendor syncs. |
+| [`agent-learning-note`](resources/skills/agent-learning-note/SKILL.md) | Authoring or updating one evidence-grounded LearningNote from explicit validated Finding IDs through `LearningNoteService`/CLI owner boundaries; it never promotes the note into active guidance. |
+| [`agent-skill-promotion`](resources/skills/agent-skill-promotion/SKILL.md) | Shaping a bounded `UPDATE_SKILL` or `CREATE_SKILL` candidate from validated Learning evidence while preserving semantic ownership, discovery quality, progressive disclosure, and human Proposal authority. |
+
+Consumers and tool integrations can resolve them programmatically without hard-coding filesystem paths:
+
+```php
+use voku\AgentLearning\PackageResources;
+
+$skillsRoot = PackageResources::skillsRoot();
+// returns /path/to/vendor/voku/agent-learning/resources/skills
+```
+
+---
+
+## Core classes and APIs
 
 The package codebase is organized under the `voku\AgentLearning` namespace in the following structure:
 
@@ -269,9 +365,11 @@ The package codebase is organized under the `voku\AgentLearning` namespace in th
 * [Json](src/Json.php): Helper for decoding files safely.
 * [ValidationException](src/ValidationException.php): Custom runtime exception with file name, line numbers, and record IDs context.
 
+Host integration examples for the typed owner APIs live in [PHP embedding](docs/php-embedding.md).
+
 ---
 
-## Validation Specifications
+## Validation specifications
 
 ### Finding Validation
 1. **Finding ID**: Must match `finding.YYYY-MM-DD.NNN`.
@@ -335,14 +433,14 @@ Learning roots may define `config.json` to avoid hard-coding one repository layo
 }
 ```
 
-Relative paths in `config.json` are resolved from the learning root. CLI options `--project-root`, `--constraint-generation-dir`, and `--active-constraints-dir` override `config.json` for one run. A relative `--project-root` (like a relative `--root`) is resolved from the current working directory, so `--project-root .` from the project directory names that directory; a missing directory is reported as such. `--constraint-generation-dir` and `--active-constraints-dir` remain relative to the learning root. Without configuration, the package keeps the legacy project-root inference for `infra/doc/agent-learning`, `.agent-learning`, `docs/agent-learning`, and `agent-learning`.
+Relative paths in `config.json` are resolved from the learning root. CLI options `--project-root`, `--constraint-generation-dir`, and `--active-constraints-dir` override `config.json` for one run. A relative `--project-root` (like a relative `--root`) is resolved from the current working directory, so `--project-root .` from the project directory names that directory; a missing directory is reported as such. `--constraint-generation-dir` and `--active-constraints-dir` remain relative to the learning root. Without `project_root` configuration, the project root is the directory above `.agent-loop/learning` when the learning root has that name, and the learning root itself otherwise; a root such as `infra/doc/agent-learning` therefore needs `"project_root": "../../.."` as shown above.
 
 ### Redaction Constraints
 All keys and values are checked using [RedactionGuard](src/RedactionGuard.php) against secret assignment patterns. Any matches of standard credential assignments (e.g. `password`, `token`, `api_key`, `ms-Mcs-AdmPwd` patterns) throw a validation exception.
 
 ---
 
-## JSON Structure Formats
+## JSON structure formats
 
 ### Example Finding
 ```json
@@ -421,76 +519,82 @@ With learning triage:
 
 ---
 
-## Development & Testing
+## What this package does not own
 
-### Bundled Agent Skills
+| Not owned here | Owner |
+| --- | --- |
+| Workflow approval, lifecycle transitions, execution authority | [`voku/agent-loop`](https://github.com/voku/agent-loop) |
+| Session working memory | [`voku/agent-session`](https://github.com/voku/agent-session) |
+| Recall context selection and prompt rendering | [`voku/agent-recall-compiler`](https://github.com/voku/agent-recall-compiler) |
+| Automatic mutation of project policy | Nobody: durable changes need a reviewed Proposal and a recorded human decision |
 
-This package ships package-specific skills under `skills/`:
+A Learning record never claims workflow authority, implementation completion, current test truth, or review acknowledgement just because it references those artifacts as evidence.
 
-- [`agent-learning-consumer`](resources/skills/agent-learning-consumer/SKILL.md): for end users setting up a learning root, capturing findings, validating proposals, and preparing consolidation input.
-- [`agent-learning-note`](resources/skills/agent-learning-note/SKILL.md): for authoring or updating one evidence-grounded LearningNote from explicit validated Finding IDs through `LearningNoteService`/CLI owner boundaries; it never promotes the note into active guidance.
-- [`agent-skill-promotion`](resources/skills/agent-skill-promotion/SKILL.md): for shaping a bounded `UPDATE_SKILL` or `CREATE_SKILL` candidate from validated Learning evidence while preserving semantic ownership, discovery quality, progressive disclosure, and human Proposal authority.
-- [`agent-learning-ctx-evidence`](resources/skills/agent-learning-ctx-evidence/SKILL.md): for using ctx-backed local agent-history search as bounded evidence references without importing raw transcripts.
-- [`agent-hard-constraint-author`](resources/skills/agent-hard-constraint-author/SKILL.md): for end users promoting validated findings into executable PHPStan, PHP-CS-Fixer, test, or CI constraints.
-- [`agent-learning-maintainer`](resources/skills/agent-learning-maintainer/SKILL.md): for maintainers changing `voku/agent-learning` source, tests, docs, or local vendor syncs.
+## Documentation
 
-### Running Tests
-To run unit and integration tests for this package:
+- [LearningNotes](docs/learning-notes.md)
+- [LearningNote authoring dogfood](docs/learning-note-authoring-dogfood.md)
+- [PHP embedding](docs/php-embedding.md)
+- [Guidance usage evaluation](docs/guidance-evaluation.md)
+- [Applied Memory/Skill guidance must exist in the repository](docs/applied-guidance-proof.md)
+- [Read-only applied-guidance maintenance evidence](docs/applied-guidance-maintenance.md)
+- [ctx integration](docs/ctx-integration.md)
+- [Hard constraint precedents and examples](examples/constraints/README.md)
+- [Guidance evaluation fixture](examples/guidance-evaluation/README.md)
+- [Changelog](CHANGELOG.md)
+
+## Part of the Agent Loop toolchain
+
+Each package owns one concern and can be used on its own. [`voku/agent-loop`](https://github.com/voku/agent-loop) composes them into one governed workflow.
+
+| Package | Owns |
+| --- | --- |
+| [agent-loop](https://github.com/voku/agent-loop) | Task Contracts, lifecycle, next actions, validation and review gates |
+| [agent-kanban](https://github.com/voku/agent-kanban) | Git-native Markdown board and card semantics |
+| [agent-session](https://github.com/voku/agent-session) | Per-task working memory, decisions and checkpoints |
+| [agent-map](https://github.com/voku/agent-map) | Read-only repository symbol maps and typed edit plans |
+| [agent-edit](https://github.com/voku/agent-edit) | Transactional, verified application of edit plans |
+| [agent-graph](https://github.com/voku/agent-graph) | Deterministic SQLite graph index and runtime |
+| [agent-recall-compiler](https://github.com/voku/agent-recall-compiler) | Bounded task context (Recall) and prompt recipes |
+| **[agent-learning](https://github.com/voku/agent-learning)** | Reviewable findings, proposals and durable guidance |
+| [agent-skills](https://github.com/voku/agent-skills) | Portable engineering skills for coding agents |
+| [agent-ui](https://github.com/voku/agent-ui) | Local server-rendered control plane for humans |
+| [agent-decision](https://github.com/voku/agent-decision) | Experimental bounded, advisory-only decision helper |
+| [agent-dotfiles](https://github.com/voku/agent-dotfiles) | Shell dotfiles for non-interactive agent shells |
+
+## Development and testing
+
+### Where to work in this repository
+
+Learning records outlive a working Session, but they do not authorize workflow actions. For a change, start with the narrowest record owner and its validation:
+
+| Concern | Source of truth |
+| --- | --- |
+| Finding intake and validation | [`src/Finding.php`](src/Finding.php), [`src/FindingRepository.php`](src/FindingRepository.php) and [`src/FindingValidator.php`](src/FindingValidator.php) |
+| Durable case precedent | [`src/LearningNote.php`](src/LearningNote.php) and [`src/LearningNoteRepository.php`](src/LearningNoteRepository.php) |
+| Reviewed guidance changes | [`src/Proposal.php`](src/Proposal.php), [`src/ProposalRepository.php`](src/ProposalRepository.php) and [`src/ConstraintPromotionValidator.php`](src/ConstraintPromotionValidator.php) |
+| Maintenance and usage signals | [`src/DreamService.php`](src/DreamService.php), [`src/GuidanceUsageProjector.php`](src/GuidanceUsageProjector.php) and [guidance evaluation](docs/guidance-evaluation.md) |
+| Real behavior and fixtures | [`tests/`](tests/) and [`examples/`](examples/) |
+
+Treat generated candidates and usage counts as evidence for review, never as automatically approved project policy.
+
+### Running checks
+
+The full repository gate runs strict Composer validation, PHPUnit and PHPStan:
+
+```bash
+composer ci
+```
+
+Focused commands (also available as `make test` and `make phpstan`):
+
 ```bash
 composer test
-```
-Or use the local `Makefile`:
-```bash
-make test
-```
-
-### Static Analysis
-To run PHPStan checks on the package:
-```bash
 composer phpstan
 ```
-Or use the local `Makefile`:
-```bash
-make phpstan
-```
 
-### CLI
+Maintainers changing this package should follow the [`agent-learning-maintainer`](resources/skills/agent-learning-maintainer/SKILL.md) skill.
 
-The Composer binaries expose the package workflows without requiring consuming-project classes:
+## License
 
-```bash
-vendor/bin/agent-learning validate --root infra/doc/agent-learning
-vendor/bin/agent-learning prepare --root infra/doc/agent-learning --task PROJECT-1234 --task GH-158
-vendor/bin/agent-learning prepare --root infra/doc/agent-learning --finding finding.2026-06-08.001 --scope src/Auth --since 2026-06-01
-vendor/bin/agent-learning proposal-validate --root infra/doc/agent-learning --proposal proposal.2026-06-08.001.json
-vendor/bin/agent-learning constraint-export --root infra/doc/agent-learning --proposal proposal.2026-06-08.001.json
-vendor/bin/agent-learning constraint-activate --root infra/doc/agent-learning --proposal proposal.2026-06-08.001.json
-vendor/bin/agent-learning constraint-loop --root infra/doc/agent-learning proposal.2026-06-08.001 --by lars --commit working-tree --validation infra/doc/agent-learning/validation-results/proposal.2026-06-08.001.json --approve-candidate
-vendor/bin/agent-learning guidance-evaluate --root infra/doc/agent-learning --selection-history history/recall-selections.jsonl --outcome-history history/outcomes.jsonl
-
-vendor/bin/agent-learning-note prepare --root infra/doc/agent-learning --finding finding.2026-06-08.001 --project-root .
-vendor/bin/agent-learning-note publish --root infra/doc/agent-learning --input learning-note-candidate.json --project-root .
-vendor/bin/agent-learning-note status --root infra/doc/agent-learning --project-root .
-vendor/bin/agent-learning-note retire --root infra/doc/agent-learning learning-note.tests.add-before-change --reason "Superseded by reviewed current guidance."
-```
-
-`agent-learning-note prepare` emits only owner-validated authoring inputs. `publish` revalidates source Finding lineage, redaction, duplicate pattern ownership, schema, and repository evidence before atomically writing a durable note. `status` exposes typed currentness without making callers parse private storage.
-
-`prepare` prints the selected finding IDs before writing the prompt. Empty selections fail unless `--allow-empty` is passed. If `templates/consolidation-prompt.md` exists under the learning root, its content is appended to the generated consolidation input as a project-specific prompt addendum.
-
-`--root` may point either to the learning root itself or to a project root containing one of these directories:
-
-* `infra/doc/agent-learning`
-* `.agent-learning`
-* `docs/agent-learning`
-* `agent-learning`
-
-Zero-byte `.json` files are treated as extraction placeholders and skipped. Non-empty finding, proposal, and history records are validated strictly.
-
-### Guidance Usage Evaluation
-
-`guidance-evaluate` consumes immutable event histories produced by `voku/agent-recall-compiler`, rebuilds deterministic usage summaries, and prints conservative decisions for finding-to-memory, memory-to-skill, skill-to-constraint, and stale/replacement review paths.
-
-It does not edit `MEMORY.md`, skills, active constraints, PHPStan configuration, or CI. With `--write-candidates`, it may write only reviewable proposal files under `proposals/candidate/`; no proposal is approved, applied, or activated automatically.
-
-Schema details, policy gates, and duplicate behavior are documented in [`docs/guidance-evaluation.md`](docs/guidance-evaluation.md). A complete findings-to-memory-to-skill-promotion fixture is available under [`examples/guidance-evaluation`](examples/guidance-evaluation).
+MIT. See [LICENSE](LICENSE).
