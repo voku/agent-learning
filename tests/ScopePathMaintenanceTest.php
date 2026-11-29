@@ -119,6 +119,51 @@ final class ScopePathMaintenanceTest extends TestCase
         }
     }
 
+    public function testANumericNameInARenameChainStaysAStringAndDoesNotAbortDream(): void
+    {
+        $this->write('notes', "lesson\n");
+        $this->commit('notes');
+        $this->git('mv', 'notes', '2024');
+        $this->commit('numeric');
+        $this->git('mv', '2024', 'final.md');
+        $this->commit('final');
+
+        $resolver = new ScopePathMaintenanceResolver();
+        $chain = $resolver->resolve($this->projectRoot, 'notes');
+
+        self::assertNotNull($chain);
+        self::assertSame([ScopePathMaintenanceResolver::RESCOPE_CANDIDATE, 'final.md'], [$chain['state'], $chain['candidate']]);
+
+        $this->git('mv', 'final.md', '2025');
+        $this->commit('numeric again');
+        $numeric = (new ScopePathMaintenanceResolver())->resolve($this->projectRoot, 'notes');
+        self::assertNotNull($numeric);
+        self::assertSame('2025', $numeric['candidate'], 'A numeric current name is still a string path.');
+    }
+
+    public function testAProjectRootInsideALargerRepositoryReadsPathsRelativeToItself(): void
+    {
+        $this->write('pkg/src/Old.php', "<?php\n// old\n");
+        $this->commit('package');
+        $this->git('mv', 'pkg/src/Old.php', 'pkg/src/New.php');
+        $this->commit('rename inside package');
+
+        $resolution = (new ScopePathMaintenanceResolver())->resolve($this->projectRoot . '/pkg', 'src/Old.php');
+
+        self::assertNotNull($resolution);
+        self::assertSame([ScopePathMaintenanceResolver::RESCOPE_CANDIDATE, 'src/New.php'], [$resolution['state'], $resolution['candidate']]);
+    }
+
+    public function testAnAbsoluteScopePathFollowsTheReviewQueueRule(): void
+    {
+        $resolver = new ScopePathMaintenanceResolver();
+
+        self::assertNull($resolver->resolve($this->projectRoot, $this->projectRoot . '/src/Kept/Service.php'), 'An existing absolute path is not stale.');
+        $missing = $resolver->resolve($this->projectRoot, $this->projectRoot . '/src/Removed.php');
+        self::assertNotNull($missing);
+        self::assertSame([ScopePathMaintenanceResolver::NO_RENAME_HISTORY, null], [$missing['state'], $missing['candidate']]);
+    }
+
     /**
      * @param list<Proposal> $proposals
      * @return list<DreamWarning>

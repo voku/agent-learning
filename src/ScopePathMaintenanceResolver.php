@@ -12,6 +12,12 @@ namespace voku\AgentLearning;
  * project's Git rename history and proposes the one current location a stale
  * path moved to. It never edits guidance, never invents a path, and reports an
  * explicit maintenance case when the history is missing or ambiguous.
+ *
+ * Known limits, all of them review-only signals: renames are matched by path
+ * regardless of when they happened, so a name that was renamed and later reused
+ * can still point at its old target; one moved file is enough to propose the
+ * new directory of a moved directory; a shallow clone or a merge-only rename has
+ * no recorded history.
  */
 final class ScopePathMaintenanceResolver
 {
@@ -32,7 +38,13 @@ final class ScopePathMaintenanceResolver
      */
     public function resolve(string $projectRoot, string $scopePath): ?array
     {
-        $path = trim(str_replace('\\', '/', $scopePath), '/');
+        $normalized = str_replace('\\', '/', $scopePath);
+        if (str_starts_with($normalized, '/')) {
+            // Same rule as the review queues' scope_path_missing check: an absolute
+            // scope is taken as is, and Git history cannot map it to a project path.
+            return file_exists($normalized) ? null : ['state' => self::NO_RENAME_HISTORY, 'path' => $normalized, 'candidate' => null, 'candidates' => []];
+        }
+        $path = trim($normalized, '/');
         if ($path === '' || file_exists($this->absolute($projectRoot, $path))) {
             return null;
         }
@@ -48,13 +60,14 @@ final class ScopePathMaintenanceResolver
             if ($next === []) {
                 break;
             }
-            $current = array_keys($next);
+            // array_keys() turns a numeric name such as "2024" into an int.
+            $current = array_map('strval', array_keys($next));
             $existing = array_values(array_filter(
                 $current,
                 fn (string $candidate): bool => file_exists($this->absolute($projectRoot, $candidate)),
             ));
             if ($existing !== []) {
-                sort($existing);
+                sort($existing, SORT_STRING);
 
                 return count($existing) === 1
                     ? ['state' => self::RESCOPE_CANDIDATE, 'path' => $path, 'candidate' => $existing[0], 'candidates' => $existing]
@@ -88,8 +101,8 @@ final class ScopePathMaintenanceResolver
                 $targets[substr($to, 0, -strlen($tail))] = true;
             }
         }
-        $targets = array_keys($targets);
-        sort($targets);
+        $targets = array_map('strval', array_keys($targets));
+        sort($targets, SORT_STRING);
 
         return $targets;
     }
@@ -105,7 +118,7 @@ final class ScopePathMaintenanceResolver
             return $this->renamesByRoot[$projectRoot];
         }
         $renames = [];
-        $output = $this->git($projectRoot, ['log', '--format=', '--name-status', '-M', '--diff-filter=R', '-z', 'HEAD']);
+        $output = $this->git($projectRoot, ['log', '--no-color', '--relative', '--format=', '--name-status', '-M', '--diff-filter=R', '-z', 'HEAD']);
         if ($output !== null) {
             // -z output is "R<score>\0<old>\0<new>\0" per rename; commits may be
             // separated by a blank field, so scan for status fields.
@@ -131,10 +144,15 @@ final class ScopePathMaintenanceResolver
         if (!is_dir($projectRoot)) {
             return null;
         }
+        // An inherited GIT_DIR or GIT_WORK_TREE (for example inside a Git hook) would
+        // win over -C and read another repository's history.
+        $environment = array_diff_key(getenv(), array_flip(['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX']));
         $process = @proc_open(
             ['git', '-C', $projectRoot, ...$arguments],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
+            null,
+            $environment,
         );
         if (!is_resource($process)) {
             return null;
