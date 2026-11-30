@@ -152,19 +152,21 @@ final class GuidanceCandidateProposalWriter
      */
     private const array DECIDED_DIRECTORIES = ['candidate', 'rejected', 'acknowledged'];
 
+    /**
+     * Directories of decisions that were accepted. Only the exact same decision
+     * (`decision_key`, which covers its source findings, evidence and wording) is
+     * suppressed: once that change landed, offering it again is noise. A newer
+     * recurrence or different evidence for the same guidance changes the key and stays
+     * reviewable, so the broader guidance tuple match of DECIDED_DIRECTORIES is not used.
+     *
+     * @var list<string>
+     */
+    private const array LANDED_DIRECTORIES = ['approved', 'applied', 'retired'];
+
     private function findExistingCandidate(string $root, EvolutionDecision $decision): ?string
     {
         foreach (self::DECIDED_DIRECTORIES as $directory) {
-            $dir = $root . '/proposals/' . $directory;
-            if (!is_dir($dir)) {
-                continue;
-            }
-            $files = glob($dir . '/*.json');
-            if ($files === false) {
-                continue;
-            }
-            sort($files);
-            foreach ($files as $file) {
+            foreach ($this->decisionFiles($root, $directory) as $file) {
                 $data = (new Json())->decodeObjectFile($file);
                 $evolution = $data['evolution_decision'] ?? null;
                 if (!is_array($evolution)) {
@@ -188,7 +190,30 @@ final class GuidanceCandidateProposalWriter
             }
         }
 
+        foreach (self::LANDED_DIRECTORIES as $directory) {
+            foreach ($this->decisionFiles($root, $directory) as $file) {
+                $evolution = (new Json())->decodeObjectFile($file)['evolution_decision'] ?? null;
+                if (is_array($evolution) && ($evolution['decision_key'] ?? null) === $decision->stableKey()) {
+                    return pathinfo($file, PATHINFO_FILENAME);
+                }
+            }
+        }
+
         return null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function decisionFiles(string $root, string $directory): array
+    {
+        $files = glob($root . '/proposals/' . $directory . '/*.json');
+        if ($files === false) {
+            return [];
+        }
+        sort($files);
+
+        return $files;
     }
 
     /**

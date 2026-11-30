@@ -10,6 +10,7 @@ use voku\AgentLearning\Cli;
 use voku\AgentLearning\DreamRequest;
 use voku\AgentLearning\DreamService;
 use voku\AgentLearning\EvolutionDecisionType;
+use voku\AgentLearning\ProposalTransitionManager;
 
 final class DreamServiceTest extends TestCase
 {
@@ -61,6 +62,38 @@ final class DreamServiceTest extends TestCase
         $second = $service->run(new DreamRequest($this->root, $this->root, writeCandidates: true));
         self::assertSame([], $second->writtenCandidateIds);
         self::assertNotSame([], $second->result->suppressedDecisions);
+    }
+
+    public function testAnAppliedDecisionIsNotReviewedAgainUntilItsEvidenceChanges(): void
+    {
+        $service = new DreamService();
+        $first = $service->run(new DreamRequest($this->root, $this->root, writeCandidates: true));
+        self::assertCount(1, $first->writtenCandidateIds);
+
+        // A human approves the candidate and its wording lands in the memory file.
+        $candidateId = $first->writtenCandidateIds[0];
+        $record = json_decode((string) file_get_contents($this->root . '/proposals/candidate/' . $candidateId . '.json'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($record);
+        $transitions = new ProposalTransitionManager();
+        $transitions->approve($this->root, $candidateId, 'maintainer');
+        file_put_contents($this->root . '/MEMORY.md', '| lesson | ' . $record['new'] . " |\n");
+        file_put_contents($this->root . '/validation.json', json_encode([
+            'tests_passed' => true,
+            'target_source_ref' => 'MEMORY.md',
+            'target_content_hash' => hash_file('sha256', $this->root . '/MEMORY.md'),
+        ], JSON_THROW_ON_ERROR));
+        $transitions->apply($this->root, $candidateId, 'maintainer', 'commit123', $this->root . '/validation.json');
+        self::assertFileExists($this->root . '/proposals/applied/' . $candidateId . '.json');
+
+        // The same decision is suppressed instead of being offered for review again.
+        $second = $service->run(new DreamRequest($this->root, $this->root));
+        self::assertNotContains(EvolutionDecisionType::PROMOTION_CANDIDATE, array_map(static fn ($decision) => $decision->type, $second->result->decisions));
+        self::assertNotSame([], $second->result->suppressedDecisions);
+
+        // A new recurrence changes the evidence, so the group is reviewable again.
+        $this->writeFinding('finding.2026-06-03.001', 'TASK-3');
+        $third = $service->run(new DreamRequest($this->root, $this->root));
+        self::assertContains(EvolutionDecisionType::PROMOTION_CANDIDATE, array_map(static fn ($decision) => $decision->type, $third->result->decisions));
     }
 
     public function testTheCliReportsWhatTheServiceDecides(): void
