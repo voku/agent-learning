@@ -10,6 +10,7 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
 use SplFileInfo;
+use voku\AgentLearning\LearningLineageProjectionUnavailable;
 use voku\AgentLearning\LearningLineageService;
 use voku\AgentLearning\LearningNote;
 use voku\AgentLearning\LearningNoteContent;
@@ -293,6 +294,111 @@ final class LearningLineageServiceTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('between 1 and 500');
         $service->lineage($this->root, 'proposal.2026-06-08.001', maximumResults: 501);
+    }
+
+    public function testRebuildWritesADerivedIgnoreFileThatIgnoresEverythingBelowIt(): void
+    {
+        $service = new LearningLineageService();
+        $service->rebuild($this->root);
+
+        $ignore = $this->root . '/.derived/.gitignore';
+        self::assertSame("*\n", file_get_contents($ignore));
+
+        $service->rebuild($this->root);
+
+        self::assertSame("*\n", file_get_contents($ignore));
+        self::assertSame(['.gitignore', 'lineage'], $this->directoryEntries($this->root . '/.derived'));
+    }
+
+    public function testRebuildKeepsAnExistingDerivedIgnoreFileByteIdentical(): void
+    {
+        $ignore = $this->root . '/.derived/.gitignore';
+        self::assertTrue(mkdir(dirname($ignore), 0o775, true));
+        $userContent = "# kept by the user\ngraph.sqlite\n!keep.txt";
+        self::assertNotFalse(file_put_contents($ignore, $userContent));
+
+        (new LearningLineageService())->rebuild($this->root);
+
+        self::assertSame($userContent, file_get_contents($ignore));
+        self::assertFileExists($this->root . '/.derived/lineage/graph.sqlite');
+    }
+
+    public function testRebuildFailsClosedWhenTheDerivedIgnoreFileCannotBeWritten(): void
+    {
+        // A directory at the path blocks the write even for a privileged test user.
+        $ignore = $this->root . '/.derived/.gitignore';
+        self::assertTrue(mkdir($ignore, 0o775, true));
+
+        try {
+            (new LearningLineageService())->rebuild($this->root);
+            self::fail('Expected rebuild() to refuse when the derived ignore file cannot be written.');
+        } catch (RuntimeException $exception) {
+            self::assertSame(
+                'Unable to write Learning derived ignore file: ' . realpath($this->root) . '/.derived/.gitignore',
+                $exception->getMessage(),
+            );
+        }
+
+        self::assertFileDoesNotExist($this->root . '/.derived/lineage/graph.sqlite');
+        self::assertSame(['.gitignore', 'lineage'], $this->directoryEntries($this->root . '/.derived'));
+        self::assertSame([], $this->directoryEntries($this->root . '/.derived/lineage'));
+    }
+
+    public function testObservingReadsDoNotCreateTheDerivedDirectory(): void
+    {
+        $service = new LearningLineageService();
+
+        try {
+            $service->lineage($this->root, 'proposal.2026-06-08.001', repairProjection: false);
+            self::fail('Expected an absent projection to be reported.');
+        } catch (LearningLineageProjectionUnavailable) {
+        }
+        try {
+            $service->precedentsForTask($this->root, 'PROJECT-1234', repairProjection: false);
+            self::fail('Expected an absent projection to be reported.');
+        } catch (LearningLineageProjectionUnavailable) {
+        }
+
+        self::assertDirectoryDoesNotExist($this->root . '/.derived');
+    }
+
+    public function testGitReportsNothingBelowTheDerivedDirectoryAfterARebuild(): void
+    {
+        $this->git('init', '--quiet');
+
+        (new LearningLineageService())->rebuild($this->root);
+
+        $status = $this->git('status', '--porcelain', '--untracked-files=all');
+        self::assertStringContainsString('findings/', $status, 'The fixture records must stay visible to Git.');
+        self::assertStringNotContainsString('.derived', $status);
+    }
+
+    private function git(string ...$arguments): string
+    {
+        $command = ['git', '-C', $this->root, ...array_values($arguments)];
+        $environment = getenv();
+        foreach (['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE'] as $name) {
+            unset($environment[$name]);
+        }
+        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $environment);
+        self::assertIsResource($process);
+        $output = stream_get_contents($pipes[1]);
+        $error = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        self::assertSame(0, proc_close($process), 'git ' . implode(' ', $arguments) . ' failed: ' . $error);
+        self::assertIsString($output);
+
+        return $output;
+    }
+
+    /** @return list<string> */
+    private function directoryEntries(string $directory): array
+    {
+        $entries = scandir($directory);
+        self::assertIsArray($entries);
+
+        return array_values(array_diff($entries, ['.', '..']));
     }
 
     private function addConflict(string $path, string $proposalId): void

@@ -63,6 +63,7 @@ final readonly class LearningLineageService
         if (!is_dir($directory) && !mkdir($directory, 0o775, true) && !is_dir($directory)) {
             throw new RuntimeException('Unable to create Learning lineage directory: ' . $directory);
         }
+        $this->ensureDerivedIgnoreFile($root);
 
         (new GraphStore($database))->replace(
             $relations,
@@ -590,6 +591,35 @@ final readonly class LearningLineageService
     private function databasePath(string $root): string
     {
         return $root . '/.derived/lineage/graph.sqlite';
+    }
+
+    /**
+     * Keeps derived output out of a consumer's version control even when its own
+     * ignore rules do not cover the Learning root (voku/agent-loop#1142). Only
+     * rebuild() calls this, so observing reads stay write-free. An existing file is
+     * left as it is: the exclusive create never replaces it, including one a
+     * concurrent rebuild has just created. Anything else at the path that blocks
+     * the write fails the rebuild before the graph is written.
+     */
+    private function ensureDerivedIgnoreFile(string $root): void
+    {
+        $path = $root . '/.derived/.gitignore';
+        $handle = @fopen($path, 'xb');
+        if ($handle === false) {
+            if (is_file($path)) {
+                return;
+            }
+
+            throw new RuntimeException('Unable to write Learning derived ignore file: ' . $path);
+        }
+
+        $written = fwrite($handle, "*\n");
+        $closed = fclose($handle);
+        if ($written !== 2 || !$closed) {
+            @unlink($path);
+
+            throw new RuntimeException('Unable to write Learning derived ignore file: ' . $path);
+        }
     }
 
     private function sourceRevision(string $root): string
