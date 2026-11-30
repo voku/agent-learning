@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.23.3] - 2026-11-30
+
 ### Fixed
 
 - `LearningLineageService::rebuild()` writes `<learning-root>/.derived/.gitignore` containing `*`, so the derived lineage graph (`.derived/lineage/graph.sqlite`) and anything later placed under `.derived/` is never committed by a consumer whose own ignore rules do not cover it (voku/agent-loop#1142; seen in a consumer on agent-loop 0.21.2, where the graph showed up untracked and not ignored). The file is created only when it is missing; an existing file, for example one the user edited, is left byte-identical. If it cannot be written, the rebuild fails before the graph is written, with a `RuntimeException` naming the path. Observing reads (`repairProjection: false`) still write nothing, and a root without Learning records still gets no `.derived` directory.
