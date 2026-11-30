@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `LearningLineageService::rebuild()` writes `<learning-root>/.derived/.gitignore` containing `*`, so the derived lineage graph (`.derived/lineage/graph.sqlite`) and anything later placed under `.derived/` is never committed by a consumer whose own ignore rules do not cover it (voku/agent-loop#1142; seen in a consumer on agent-loop 0.21.2, where the graph showed up untracked and not ignored). The file is created only when it is missing; an existing file, for example one the user edited, is left byte-identical. If it cannot be written, the rebuild fails before the graph is written, with a `RuntimeException` naming the path. Observing reads (`repairProjection: false`) still write nothing, and a root without Learning records still gets no `.derived` directory.
+
 ### Validation
 
 - A regression test pins how `RunLearningDecisionStore` recovers an unbound legacy decision signed by the reserved `standing:` pseudo-actor. A named decision at a complete evidence boundary replaces it and archives the legacy record. Every Loop caller records such a decision. An unbound replacement stays refused, because it has no boundary to replace the record at. No behaviour changed; this answers voku/agent-loop#1350 item 3, which assumed such an artifact would be refused.
