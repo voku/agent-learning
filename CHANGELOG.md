@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.23.4] - 2026-11-30
+
 ### Fixed
 
 - Dream no longer offers an accepted decision for review again. `GuidanceCandidateProposalWriter` suppressed only decisions found in `proposals/candidate/`, `rejected/` and `acknowledged/`, so a promotion that a human approved and applied came back on every Dream run as "Review decisions: 1", with the same source findings and wording (seen downstream in IT-Portal after `proposal.2026-11-30.ae8520` was applied). `approved/`, `applied/` and `retired/` now suppress a decision too, but only by its exact `decision_key`, which covers source findings, evidence and wording. A new recurrence or different evidence for the same guidance changes the key and stays reviewable; the broader guidance match used for open and declined decisions is not applied to accepted ones, which is why they were left out in the first place.
