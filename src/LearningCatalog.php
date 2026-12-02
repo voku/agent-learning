@@ -23,7 +23,23 @@ final readonly class LearningCatalog
         private string $root,
         private LearningRepositoryValidator $validator = new LearningRepositoryValidator(),
         private GuidanceUsageProjector $usageProjector = new GuidanceUsageProjector(),
+        private ?LearningRepositoryValidationResult $snapshot = null,
     ) {
+    }
+
+    /**
+     * A catalog that answers every query from one validation of the repository.
+     *
+     * Each query of this catalog re-validates the whole Learning root, which is
+     * what a reader that must see the latest state needs. A caller that asks
+     * many questions about the same moment (one rendered page listing findings
+     * and opening each of them) takes a snapshot instead: the repository is read
+     * once, the answers cannot disagree with each other, and a later change is
+     * seen by the next snapshot, never by this one.
+     */
+    public function snapshot(): self
+    {
+        return new self($this->root, $this->validator, $this->usageProjector, $this->state());
     }
 
     public function overview(): LearningOverview
@@ -277,7 +293,7 @@ final readonly class LearningCatalog
 
     private function state(): LearningRepositoryValidationResult
     {
-        return $this->validator->validate($this->root);
+        return $this->snapshot ?? $this->validator->validate($this->root);
     }
 
     /** @param array<string, Proposal> $proposalsById */

@@ -244,6 +244,42 @@ final class LearningCatalogTest extends TestCase
         self::assertSame($before, $this->snapshot($this->root));
     }
 
+    public function testSnapshotAnswersLikeTheLiveCatalog(): void
+    {
+        $live = new LearningCatalog($this->root);
+        $snapshot = $live->snapshot();
+
+        self::assertEquals($live->overview(), $snapshot->overview());
+        self::assertEquals($live->findings(), $snapshot->findings());
+        self::assertEquals($live->proposals('approved'), $snapshot->proposals('approved'));
+        self::assertEquals($live->finding('finding.2026-06-08.001'), $snapshot->finding('finding.2026-06-08.001'));
+        self::assertEquals($live->proposal('proposal.2026-06-08.001'), $snapshot->proposal('proposal.2026-06-08.001'));
+        self::assertEquals($live->guidance('proposal.2026-06-08.001'), $snapshot->guidance('proposal.2026-06-08.001'));
+    }
+
+    public function testSnapshotKeepsItsMomentWhileTheLiveCatalogSeesChanges(): void
+    {
+        $copy = sys_get_temp_dir() . '/learning-catalog-snapshot-' . bin2hex(random_bytes(6));
+        exec('cp -R ' . escapeshellarg($this->root) . ' ' . escapeshellarg($copy), $output, $exitCode);
+        self::assertSame(0, $exitCode);
+        try {
+            $live = new LearningCatalog($copy);
+            $snapshot = $live->snapshot();
+            $before = $snapshot->overview();
+            self::assertNotNull($snapshot->finding('finding.2026-06-08.002'));
+
+            $this->removeDirectory($copy);
+
+            self::assertEquals($before, $snapshot->overview());
+            self::assertNotNull($snapshot->finding('finding.2026-06-08.002'));
+            self::assertNull($live->snapshot()->finding('finding.2026-06-08.002'));
+        } finally {
+            if (is_dir($copy)) {
+                $this->removeDirectory($copy);
+            }
+        }
+    }
+
     public function testCorpusAnalyticsReturnsAggregatedResult(): void
     {
         $catalog = new LearningCatalog($this->root);
