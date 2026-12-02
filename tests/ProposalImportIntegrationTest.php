@@ -170,6 +170,23 @@ final class ProposalImportIntegrationTest extends TestCase
         ProposalImportOverlapGate::fromFiles($this->root, ['MEMORY.md']);
     }
 
+    public function testOverlapGateRecognisesPosixAndWindowsAbsoluteProbePaths(): void
+    {
+        foreach (['/srv/MEMORY.md', 'C:/repo/MEMORY.md', 'C:\\repo\\MEMORY.md', '\\\\server\\share\\MEMORY.md'] as $absolute) {
+            self::assertTrue(ProposalImportOverlapGate::isAbsolute($absolute), $absolute);
+        }
+        foreach (['MEMORY.md', 'docs/MEMORY.md', 'C:MEMORY.md', ''] as $relative) {
+            self::assertFalse(ProposalImportOverlapGate::isAbsolute($relative), $relative);
+        }
+
+        try {
+            ProposalImportOverlapGate::fromFiles($this->root, ['C:/elsewhere/MEMORY.md']);
+            self::fail('A missing absolute probe must fail closed.');
+        } catch (ValidationException $exception) {
+            self::assertStringStartsWith('C:/elsewhere/MEMORY.md:', $exception->getMessage());
+        }
+    }
+
     private function addResult(string $new): string
     {
         $jsonFile = $this->root . '/add-result.json';

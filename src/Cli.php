@@ -724,6 +724,14 @@ final class Cli
             throw new ValidationException($root, null, null, 'proposal-import requires --input path');
         }
 
+        // A valueless --probe (alone, as --probe=, or after a valid one, which the parser then drops)
+        // must not silently import without the check the operator asked for.
+        $rawProbes = $parsed['options']['probe'] ?? null;
+        foreach ($rawProbes === null ? [] : (is_array($rawProbes) ? $rawProbes : [$rawProbes]) as $rawProbe) {
+            if (!is_string($rawProbe) || trim($rawProbe) === '') {
+                throw new ValidationException($root, null, null, 'proposal-import --probe requires a file path');
+            }
+        }
         $probes = $this->stringOptions($parsed['options'], 'probe');
         $overlapGate = null;
         if ($probes !== []) {

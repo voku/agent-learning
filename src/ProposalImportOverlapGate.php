@@ -34,7 +34,7 @@ final readonly class ProposalImportOverlapGate
     {
         $probes = [];
         foreach ($probeFiles as $probeFile) {
-            $path = str_starts_with($probeFile, '/') ? $probeFile : rtrim($projectRoot, '/') . '/' . $probeFile;
+            $path = self::isAbsolute($probeFile) ? $probeFile : rtrim($projectRoot, '/\\') . '/' . $probeFile;
             $content = is_file($path) ? file_get_contents($path) : false;
             if ($content === false) {
                 throw new ValidationException($path, null, null, 'overlap probe file not found or unreadable');
@@ -43,6 +43,14 @@ final readonly class ProposalImportOverlapGate
         }
 
         return new self($probes, $maxPercent);
+    }
+
+    /** A POSIX root, a Windows drive (C:/ or C:\\), or a UNC or rooted backslash path. */
+    public static function isAbsolute(string $path): bool
+    {
+        return str_starts_with($path, '/')
+            || str_starts_with($path, '\\')
+            || (strlen($path) >= 3 && ctype_alpha($path[0]) && $path[1] === ':' && ($path[2] === '/' || $path[2] === '\\'));
     }
 
     /** @param string $source the consolidation result being imported, for the error message */
