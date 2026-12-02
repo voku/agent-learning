@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace voku\AgentLearning\Tests;
 
 use PHPUnit\Framework\TestCase;
+use voku\AgentLearning\ProposalImportOverlapGate;
 use voku\AgentLearning\ProposalImporter;
 use voku\AgentLearning\ValidationException;
 
@@ -126,6 +127,82 @@ final class ProposalImportIntegrationTest extends TestCase
         $proposalData = json_decode((string)file_get_contents($this->root . '/proposals/candidate/' . $proposalId . '.json'), true);
 
         self::assertSame('The first implementation is intentionally narrow and fixture-backed.', $proposalData['false_positive_risk_justification']);
+    }
+
+    public function testOverlapGateRefusesAnAddThatRestatesProbeWording(): void
+    {
+        $jsonFile = $this->addResult('Never bypass the authentication middleware for internal admin routes.');
+        $gate = new ProposalImportOverlapGate([
+            'MEMORY.md' => "| auth | Never bypass the authentication middleware for internal admin routes. |\n",
+        ]);
+
+        try {
+            (new ProposalImporter())->import($this->root, $jsonFile, $gate);
+            self::fail('A restated ADD must not be imported.');
+        } catch (ValidationException $exception) {
+            self::assertStringContainsString('MEMORY.md (exact)', $exception->getMessage());
+        }
+        self::assertSame([], glob($this->root . '/proposals/candidate/*.json'));
+    }
+
+    public function testOverlapGateRefusesAtTheThresholdAndAdmitsBelowIt(): void
+    {
+        $probe = ['MEMORY.md' => 'always run the full suite before you merge a release branch'];
+        // 4 four-word phrases, 2 of them in the probe: 50%.
+        $jsonFile = $this->addResult('always run the full suite on Fridays');
+
+        try {
+            (new ProposalImporter())->import($this->root, $jsonFile, new ProposalImportOverlapGate($probe, 50));
+            self::fail('50% overlap must be refused at a 50% threshold.');
+        } catch (ValidationException $exception) {
+            self::assertStringContainsString('MEMORY.md (50%)', $exception->getMessage());
+        }
+
+        $proposalId = (new ProposalImporter())->import($this->root, $jsonFile, new ProposalImportOverlapGate($probe, 51));
+        self::assertFileExists($this->root . '/proposals/candidate/' . $proposalId . '.json');
+    }
+
+    public function testOverlapGateFailsClosedOnAMissingProbeFile(): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('overlap probe file not found');
+
+        ProposalImportOverlapGate::fromFiles($this->root, ['MEMORY.md']);
+    }
+
+    public function testOverlapGateRecognisesPosixAndWindowsAbsoluteProbePaths(): void
+    {
+        foreach (['/srv/MEMORY.md', 'C:/repo/MEMORY.md', 'C:\\repo\\MEMORY.md', '\\\\server\\share\\MEMORY.md'] as $absolute) {
+            self::assertTrue(ProposalImportOverlapGate::isAbsolute($absolute), $absolute);
+        }
+        foreach (['MEMORY.md', 'docs/MEMORY.md', 'C:MEMORY.md', ''] as $relative) {
+            self::assertFalse(ProposalImportOverlapGate::isAbsolute($relative), $relative);
+        }
+
+        try {
+            ProposalImportOverlapGate::fromFiles($this->root, ['C:/elsewhere/MEMORY.md']);
+            self::fail('A missing absolute probe must fail closed.');
+        } catch (ValidationException $exception) {
+            self::assertStringStartsWith('C:/elsewhere/MEMORY.md:', $exception->getMessage());
+        }
+    }
+
+    private function addResult(string $new): string
+    {
+        $jsonFile = $this->root . '/add-result.json';
+        file_put_contents($jsonFile, json_encode([
+            'action' => 'ADD',
+            'source_findings' => ['finding.2026-06-08.001'],
+            'reason' => 'Repeated auth failures require better rules.',
+            'target_type' => 'skill',
+            'target' => 'skill.auth',
+            'scope' => ['src/'],
+            'new' => $new,
+            'boundary' => 'boundary info',
+            'validation' => ['test auth'],
+        ]));
+
+        return $jsonFile;
     }
 
     private function removeDirectory(string $dir): void

@@ -25,10 +25,11 @@ final class ProposalImporter
      *
      * @param string $root
      * @param string $resultJsonPath
+     * @param ProposalImportOverlapGate|null $overlapGate refuses an ADD that restates probe-file wording
      * @return string Generated proposal ID
      * @throws ValidationException
      */
-    public function import(string $root, string $resultJsonPath): string
+    public function import(string $root, string $resultJsonPath, ?ProposalImportOverlapGate $overlapGate = null): string
     {
         $root = $this->pathResolver->resolve($root);
         if (!is_file($resultJsonPath)) {
@@ -60,6 +61,7 @@ final class ProposalImporter
 
         // 4. Map to proposal
         $proposal = $this->mapper->map($result, $proposalId);
+        $overlapGate?->assertNotRestated($proposal, $resultJsonPath);
 
         // 5. Write temporary file
         $tempFile = tempnam(sys_get_temp_dir(), 'prop_import_');
