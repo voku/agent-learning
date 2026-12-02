@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.23.6] - 2026-12-02
+
+### Added
+
+- `proposal-import --probe PATH` (repeatable) refuses an ADD proposal whose `new` wording already exists in a named file, such as a repository-root `MEMORY.md`. It uses the same `WordingOverlap` that `proposal-queue --probe` reports: an exact match, or a share of the wording's 4-word phrases at or above `--max-overlap` (default 50). Nothing is written when the gate refuses, and a missing probe file fails closed. The check is opt-in: without `--probe`, import behaves as before, so a deliberate deepening of existing guidance is still possible. `ProposalImporter::import()` takes an optional `ProposalImportOverlapGate`. Consumers kept repository-local duplicate checks in front of import for this.
+
 ## [0.23.5] - 2026-12-02
 
 ### Added

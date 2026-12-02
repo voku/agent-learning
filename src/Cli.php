@@ -724,7 +724,21 @@ final class Cli
             throw new ValidationException($root, null, null, 'proposal-import requires --input path');
         }
 
-        $proposalId = (new ProposalImporter())->import($root, $input);
+        $probes = $this->stringOptions($parsed['options'], 'probe');
+        $overlapGate = null;
+        if ($probes !== []) {
+            $maxOverlap = $this->stringOption($parsed['options'], 'max-overlap') ?? '50';
+            if (preg_match('/\A[1-9][0-9]{0,2}\z/', $maxOverlap) !== 1) {
+                throw new ValidationException($root, null, null, 'proposal-import --max-overlap must be a percentage between 1 and 100');
+            }
+            $projectRoot = (new LearningRootResolver())->resolveWithOverrides(new CliOverrides(
+                root: $root,
+                projectRoot: $this->stringOption($parsed['options'], 'project-root'),
+            ))->projectRoot;
+            $overlapGate = ProposalImportOverlapGate::fromFiles($projectRoot, $probes, (int) $maxOverlap);
+        }
+
+        $proposalId = (new ProposalImporter())->import($root, $input, $overlapGate);
         $this->write("Imported proposal: " . $proposalId . "\n");
 
         return 0;
@@ -1486,6 +1500,8 @@ final class Cli
             . "  --until YYYY-MM-DD       Include findings created on or before this date.\n"
             . "  --allow-empty            Allow prepare to write a prompt with no selected findings.\n"
             . "  --probe PATH             For proposal-queue/finding-queue: measure proposed wording or conclusion against this file (repeatable, relative to the project root).\n"
+            . "                           For proposal-import: refuse an ADD whose new wording already exists in this file.\n"
+            . "  --max-overlap PERCENT    For proposal-import --probe: refuse at this share of 4-word phrases or more (default 50).\n"
             . "  --allow-nonempty         Make backlog informational (exit 0) instead of gating on a non-empty backlog.\n"
             . "  --proposal PATH          Proposal path for proposal-validate.\n"
             . "  --input PATH             Input file for proposal-import.\n"

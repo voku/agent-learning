@@ -74,7 +74,7 @@ Wrote consolidation input: consolidation-prompt.md
 ```
 
 
-`finding-capture` and `finding-transition` print the record as JSON, including its `available_actions`. Nothing in this flow approves guidance: the consolidation result is imported with `proposal-import` as a *candidate* Proposal and still needs `proposal-approve` / `proposal-reject` by a human.
+`finding-capture` and `finding-transition` print the record as JSON, including its `available_actions`. Nothing in this flow approves guidance: the consolidation result is imported with `proposal-import` (add `--probe MEMORY.md` to refuse an ADD that restates existing guidance) as a *candidate* Proposal and still needs `proposal-approve` / `proposal-reject` by a human.
 
 Learning root somewhere else? Pass `--root` with the learning root itself (the directory holding `findings/`, `proposals/` and so on) or a project directory it can be resolved from; the [CLI reference](docs/cli.md) lists the discovery rules and every command, and `vendor/bin/agent-learning help` prints all options.
 
