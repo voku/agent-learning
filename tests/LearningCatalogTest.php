@@ -118,6 +118,14 @@ final class LearningCatalogTest extends TestCase
         self::assertSame(1, $overview->findingCounts['validated']);
         self::assertSame([], $overview->findingAttentionIds);
 
+        // A snapshot captures the active notes too: retiring the note later does not change its answer.
+        $snapshot = (new LearningCatalog($root))->snapshot();
+        foreach (glob($root . '/notes/active/*.json') ?: [] as $note) {
+            unlink($note);
+        }
+        self::assertSame([], $snapshot->overview()->findingAttentionIds);
+        self::assertSame([$findingId], (new LearningCatalog($root))->overview()->findingAttentionIds);
+
         $this->removeDirectory($base);
     }
 

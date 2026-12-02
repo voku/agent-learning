@@ -24,6 +24,8 @@ final readonly class LearningCatalog
         private LearningRepositoryValidator $validator = new LearningRepositoryValidator(),
         private GuidanceUsageProjector $usageProjector = new GuidanceUsageProjector(),
         private ?LearningRepositoryValidationResult $snapshot = null,
+        /** @var array<string, true>|null finding ids cited by active LearningNotes at the snapshot's moment */
+        private ?array $snapshotPrecedentFindingIds = null,
     ) {
     }
 
@@ -35,11 +37,13 @@ final readonly class LearningCatalog
      * many questions about the same moment (one rendered page listing findings
      * and opening each of them) takes a snapshot instead: the repository is read
      * once, the answers cannot disagree with each other, and a later change is
-     * seen by the next snapshot, never by this one.
+     * seen by the next snapshot, never by this one. The active LearningNotes that
+     * overview() consults are captured at the same moment. corpusAnalytics() is a
+     * separate analysis and always reads the current root.
      */
     public function snapshot(): self
     {
-        return new self($this->root, $this->validator, $this->usageProjector, $this->state());
+        return new self($this->root, $this->validator, $this->usageProjector, $this->state(), $this->currentPrecedentFindingIds());
     }
 
     public function overview(): LearningOverview
@@ -50,12 +54,7 @@ final readonly class LearningCatalog
         $guidanceCounts = array_fill_keys(array_map(static fn (GuidanceType $type): string => $type->value, GuidanceType::cases()), 0);
         $findingAttention = [];
         $proposalAttention = [];
-        $currentPrecedentFindingIds = [];
-        foreach ((new LearningNoteRepository())->loadActive($this->root) as $note) {
-            foreach ($note->sourceFindings as $findingId) {
-                $currentPrecedentFindingIds[$findingId] = true;
-            }
-        }
+        $currentPrecedentFindingIds = $this->currentPrecedentFindingIds();
         $durable = [];
         $recentFindings = [];
         $recentProposals = [];
@@ -166,7 +165,7 @@ final readonly class LearningCatalog
      * Cost: every call validates the whole Learning root again (the catalog caches nothing, so it never
      * serves a stale snapshot to a long-lived host). Looking up N ids one by one costs N validations;
      * on a mature root that is about 0.2s each. For more than one id call {@see findings()} once and index
-     * the result.
+     * the result, or ask a {@see snapshot()}, which validates once.
      */
     public function finding(string $findingId): ?FindingProjection
     {
@@ -183,7 +182,7 @@ final readonly class LearningCatalog
      * Cost: every call validates the whole Learning root again (the catalog caches nothing, so it never
      * serves a stale snapshot to a long-lived host). Looking up N ids one by one costs N validations;
      * on a mature root that is about 0.2s each. For more than one id call {@see proposals()} once and index
-     * the result.
+     * the result, or ask a {@see snapshot()}, which validates once.
      */
     public function proposal(string $proposalId): ?ProposalProjection
     {
@@ -198,7 +197,7 @@ final readonly class LearningCatalog
 
     /**
      * Cost: every call validates the whole Learning root again; the catalog caches nothing. Do not call it
-     * in a loop over many ids.
+     * in a loop over many ids; ask a {@see snapshot()} instead.
      */
     public function guidance(string $guidanceId): ?GuidanceProjection
     {
@@ -289,6 +288,22 @@ final readonly class LearningCatalog
     public function corpusAnalytics(): CorpusAnalysisResult
     {
         return (new CorpusAnalyticsService())->analyze($this->root);
+    }
+
+    /** @return array<string, true> */
+    private function currentPrecedentFindingIds(): array
+    {
+        if ($this->snapshotPrecedentFindingIds !== null) {
+            return $this->snapshotPrecedentFindingIds;
+        }
+        $ids = [];
+        foreach ((new LearningNoteRepository())->loadActive($this->root) as $note) {
+            foreach ($note->sourceFindings as $findingId) {
+                $ids[$findingId] = true;
+            }
+        }
+
+        return $ids;
     }
 
     private function state(): LearningRepositoryValidationResult
