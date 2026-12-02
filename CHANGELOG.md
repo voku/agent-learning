@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.23.5] - 2026-12-02
+
+### Added
+
+- `LearningCatalog::snapshot()` returns a catalog that answers every query from one validation of the Learning root. Each query of the live catalog re-validates the whole repository, including every Recall-selection and guidance-outcome history line. agent-ui's Knowledge page asks 40+ questions per render, so it spent minutes on a downstream root with 12,000 history lines and hit PHP's execution limit; with a snapshot it renders in under half a second. The snapshot keeps its moment: a later change is seen by the next snapshot or by the live catalog, never by this one. Existing callers are unchanged.
+
 ## [0.23.4] - 2026-11-30
 
 ### Fixed
