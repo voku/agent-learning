@@ -676,13 +676,13 @@ final class Cli
 
         $input = new ConsolidationInput($selection, $findings, $activeGuidance, $rejectedGuidance, $relevantOutcomes);
         $output = $this->stringOption($parsed['options'], 'output') ?? $root . '/consolidation-input.md';
-        $nextStep = ConsolidationNextStep::fromFindings(
-            $findings,
+        $nextStep = ConsolidationNextStep::fromFindings($findings, new ConsolidationPrepareContext(
             $root,
             $this->stringOption($parsed['options'], 'task-id-pattern'),
             $guidancePaths,
             $this->stringOption($parsed['options'], 'output'),
-        );
+            $this->selectorArguments($selection),
+        ));
 
         $prompt = $this->appendConsolidationAddendum(
             (new ConsolidationPromptBuilder())->build($input, $nextStep),
@@ -720,7 +720,7 @@ final class Cli
             $this->write('Authoring skill: ' . $nextStep->requiredSkill . "\n");
         }
         foreach ($nextStep->commands as $command) {
-            $this->write('  run: ' . $command . "\n");
+            $this->write('  run: ' . $command['command'] . "\n");
         }
         foreach ($nextStep->commandTemplates as $template) {
             $this->write('  fill in {' . implode('}, {', array_keys($template['placeholders'])) . '}, then run: ' . $template['command'] . "\n");
@@ -784,7 +784,7 @@ final class Cli
             $overlapGate = ProposalImportOverlapGate::fromFiles($projectRoot, $probes, (int) $maxOverlap);
         }
 
-        $proposalId = (new ProposalImporter())->import($root, $input, $overlapGate);
+        $proposalId = (new ProposalImporter())->import($root, $input, $overlapGate, $this->stringOption($parsed['options'], 'task-id-pattern'));
         $this->write("Imported proposal: " . $proposalId . "\n");
 
         return 0;
@@ -1806,6 +1806,33 @@ final class Cli
         }
 
         $options[$name] = true;
+    }
+
+    /**
+     * The selection as prepare arguments, so a printed re-prepare selects the same Findings.
+     *
+     * @return list<string>
+     */
+    private function selectorArguments(FindingSelection $selection): array
+    {
+        $arguments = [];
+        foreach ($selection->findingIds as $findingId) {
+            $arguments = [...$arguments, '--finding', $findingId];
+        }
+        foreach ($selection->taskIds as $taskId) {
+            $arguments = [...$arguments, '--task', $taskId];
+        }
+        foreach ($selection->scopes as $scope) {
+            $arguments = [...$arguments, '--scope', $scope];
+        }
+        if ($selection->since instanceof DateTimeImmutable) {
+            $arguments = [...$arguments, '--since', $selection->since->format('Y-m-d')];
+        }
+        if ($selection->until instanceof DateTimeImmutable) {
+            $arguments = [...$arguments, '--until', $selection->until->format('Y-m-d')];
+        }
+
+        return $arguments;
     }
 
     /**

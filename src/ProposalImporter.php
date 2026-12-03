@@ -26,10 +26,11 @@ final class ProposalImporter
      * @param string $root
      * @param string $resultJsonPath
      * @param ProposalImportOverlapGate|null $overlapGate refuses an ADD that restates probe-file wording
+     * @param string|null $taskIdPattern the task-ID pattern the source Findings were validated under; null uses the default
      * @return string Generated proposal ID
      * @throws ValidationException
      */
-    public function import(string $root, string $resultJsonPath, ?ProposalImportOverlapGate $overlapGate = null): string
+    public function import(string $root, string $resultJsonPath, ?ProposalImportOverlapGate $overlapGate = null, ?string $taskIdPattern = null): string
     {
         $root = $this->pathResolver->resolve($root);
         if (!is_file($resultJsonPath)) {
@@ -46,7 +47,7 @@ final class ProposalImporter
 
         // Load findings
         $findingsById = [];
-        $findingValidator = new FindingValidator();
+        $findingValidator = $taskIdPattern === null ? new FindingValidator() : new FindingValidator(taskIdPattern: $taskIdPattern);
         foreach ($this->findingLifecycle->findingFiles($root) as $file) {
             $finding = $findingValidator->validateFile($file);
             $this->findingLifecycle->assertPathMatchesStatus($finding, $file, $root);

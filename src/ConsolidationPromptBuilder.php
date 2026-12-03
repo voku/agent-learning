@@ -17,12 +17,9 @@ final class ConsolidationPromptBuilder
     /**
      * Build the consolidation prompt.
      *
-     * @param ConsolidationInput $input
-     * @return string
-     * @throws ValidationException
-     */
-    /**
      * @param ConsolidationNextStep|null $nextStep the owner-backed continuation; `prepare` always supplies it
+     *
+     * @throws ValidationException
      */
     public function build(ConsolidationInput $input, ?ConsolidationNextStep $nextStep = null): string
     {
@@ -74,7 +71,9 @@ final class ConsolidationPromptBuilder
             'Only verification_status=inspected can support validation-heavy proposals; found, rejected, and stale are not supporting proof.',
             'Do not request or render raw transcript text; ctx evidence is limited to reviewed summaries and traceable IDs.',
             '',
-            ConsolidationResultContract::render($input->findings),
+            $nextStep !== null && $nextStep->kind === ConsolidationNextStep::KIND_AUTHOR_NOTE
+                ? "## Result format\n\nThis selection is authored as a LearningNote through agent-learning-note (see Next step). No consolidation result applies, so ignore the JSON instruction above."
+                : ConsolidationResultContract::render($input->findings),
             '',
             '## Guidance context',
             '',

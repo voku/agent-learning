@@ -35,6 +35,11 @@ final class ConsolidationResultValidator
             }
         }
 
+        $unfilled = ConsolidationResultContract::unfilledPlaceholder($data);
+        if ($unfilled !== null) {
+            throw new ValidationException('', null, null, 'unfilled example placeholder in consolidation result field: ' . $unfilled);
+        }
+
         // 3. Validate action
         $actionValue = $data['action'] ?? null;
         if (!is_string($actionValue)) {
@@ -167,7 +172,7 @@ final class ConsolidationResultValidator
         // Check broadened scope without justification
         if ($this->isScopeBroadened($scopeList, $findingScopes)) {
             // Check if there is a justification (reason is already checked to be non-empty string, but let's check length)
-            if (strlen(trim($reason)) < 15) {
+            if (strlen(trim($reason)) < ConsolidationResultContract::SCOPE_JUSTIFICATION_MIN_LENGTH) {
                 throw new ValidationException('', null, null, 'broadened scope requires justification in reason');
             }
         }

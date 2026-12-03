@@ -74,25 +74,40 @@ final class ConsolidationHandoffTest extends TestCase
         $validationCase = ['given' => 'g', 'when' => 'w', 'then' => 't'];
 
         $cases = [
-            'decision_needs_pattern' => [array_diff_key($updateExample, ['pattern_key' => true]), 'learning_decision requires pattern_key'],
-            'no_durable_decisions' => [['learning_decision' => 'UPDATE_SKILL', 'pattern_key' => 'a.b', 'validation_case' => $validationCase] + $ignoreExample, 'NO_DURABLE_LEARNING allows only'],
-            'ignore_needs_no_durable' => [['learning_decision' => 'IGNORE'] + array_diff_key($updateExample, ['pattern_key' => true, 'validation_case' => true]), 'IGNORE learning_decision requires NO_DURABLE_LEARNING action'],
-            'durable_target' => [array_diff_key($updateExample, ['target' => true]), 'missing or empty target'],
-            'durable_text' => [['old' => 5] + $updateExample, 'old content must be a string'],
-            'update_skill_target' => [['target_type' => 'memory'] + $updateExample, 'UPDATE_SKILL requires target_type=skill'],
-            'create_skill' => [['overlap_check' => ['inspected' => ['x'], 'max_overlap_percent' => 60, 'decision' => 'd']] + $createExample, 'max_overlap_percent <= 50'],
-            'constraint_object' => [['constraint' => ['engine' => 'eslint'] + $constraint['constraint']] + $constraint, 'unsupported constraint engine: eslint'],
-            'constraint_promotion' => [array_diff_key($constraint, ['critical_incident' => true, 'critical_incident_justification' => true]), 'requires several source findings or critical incident justification'],
-            'scope_justification' => [['scope' => ['elsewhere/'], 'reason' => 'too short'] + $updateExample, 'broadened scope requires justification'],
+            'decision_needs_pattern' => [[array_diff_key($updateExample, ['pattern_key' => true]), 'learning_decision requires pattern_key']],
+            'no_durable_decisions' => [[['learning_decision' => 'UPDATE_SKILL', 'pattern_key' => 'a.b', 'validation_case' => $validationCase] + $ignoreExample, 'NO_DURABLE_LEARNING allows only']],
+            'ignore_needs_no_durable' => [[['learning_decision' => 'IGNORE'] + array_diff_key($updateExample, ['pattern_key' => true, 'validation_case' => true]), 'IGNORE learning_decision requires NO_DURABLE_LEARNING action']],
+            'durable_target' => [[array_diff_key($updateExample, ['target' => true]), 'missing or empty target']],
+            'durable_wording' => [
+                [['old' => 5] + $updateExample, 'old content must be a string'],
+                [['new' => null] + $updateExample, 'ADD proposal requires new wording'],
+                [['action' => 'DELETE', 'old' => null] + $updateExample, 'DELETE proposal requires old wording'],
+                [['action' => 'REPLACE', 'old' => null] + $updateExample, 'REPLACE proposal requires old and new wording'],
+            ],
+            'durable_boundary' => [
+                [['boundary' => null] + $updateExample, 'durable proposal requires known boundary'],
+                [['validation' => []] + $updateExample, 'durable proposal requires validation list'],
+            ],
+            'update_skill_target' => [[['target_type' => 'memory'] + $updateExample, 'UPDATE_SKILL requires target_type=skill']],
+            'create_skill' => [[['overlap_check' => ['inspected' => ['x'], 'max_overlap_percent' => 60, 'decision' => 'd']] + $createExample, 'max_overlap_percent <= 50']],
+            'constraint_object' => [
+                [['constraint' => ['engine' => 'eslint'] + $constraint['constraint']] + $constraint, 'unsupported constraint engine: eslint'],
+                [array_diff_key($constraint, ['constraint' => true]), 'constraint target_type requires constraint object'],
+            ],
+            'constraint_promotion' => [[array_diff_key($constraint, ['critical_incident' => true, 'critical_incident_justification' => true]), 'requires several source findings or critical incident justification']],
+            'no_placeholders' => [[ConsolidationResultContract::exampleFor([$this->finding($skill)]) ?? [], 'unfilled example placeholder in consolidation result field: reason']],
+            'scope_justification' => [[['scope' => ['elsewhere/'], 'reason' => 'too short'] + $updateExample, 'broadened scope requires justification']],
         ];
 
         self::assertSame(array_keys(ConsolidationResultContract::conditionalRules()), array_keys($cases));
-        foreach ($cases as $rule => [$result, $expectedMessage]) {
-            try {
-                $this->import($result);
-                self::fail('rule ' . $rule . ' was not enforced');
-            } catch (ValidationException $exception) {
-                self::assertStringContainsString($expectedMessage, $exception->getMessage(), 'rule ' . $rule);
+        foreach ($cases as $rule => $ruleCases) {
+            foreach ($ruleCases as [$result, $expectedMessage]) {
+                try {
+                    $this->import($result);
+                    self::fail('rule ' . $rule . ' was not enforced: ' . $expectedMessage);
+                } catch (ValidationException $exception) {
+                    self::assertStringContainsString($expectedMessage, $exception->getMessage(), 'rule ' . $rule);
+                }
             }
         }
     }
@@ -105,7 +120,7 @@ final class ConsolidationHandoffTest extends TestCase
         $none = $this->createFinding('finding.2026-12-03.e00004', LearningClassification::NO_DURABLE_LEARNING);
 
         foreach ([$update, $create, $ignore, $none] as $id) {
-            // The rendered skill examples keep `old: null`, which the prose allows.
+            // The rendered skill examples keep `old: null`, which the prose allows for ADD.
             self::assertStringStartsWith('proposal.', $this->import($this->exampleFor([$id])));
         }
         self::assertStringStartsWith('proposal.', $this->import($this->constraintResult([$update])));
@@ -172,8 +187,10 @@ final class ConsolidationHandoffTest extends TestCase
         [$exitCode, $output] = $this->shell($filled);
         self::assertSame(0, $exitCode, $output);
 
-        $this->assertNoPlaceholder($next['commands'][0]);
-        [$exitCode, $output] = $this->shell($next['commands'][0] . ' --format json');
+        self::assertSame('command_templates_then_commands', $next['run_order']);
+        $this->assertNoPlaceholder($next['commands'][0]['command']);
+        self::assertContains('--finding', $next['commands'][0]['argv']);
+        [$exitCode, $output] = $this->shell($next['commands'][0]['command'] . ' --format json');
         self::assertSame(0, $exitCode, $output);
         self::assertStringContainsString('"kind": "author_consolidation_result"', $output);
     }
@@ -200,15 +217,46 @@ final class ConsolidationHandoffTest extends TestCase
         self::assertCount(2, $next['commands']);
 
         foreach ($next['commands'] as $command) {
-            $this->assertNoPlaceholder($command);
-            [$exitCode, $output] = $this->shell($command . ' --format json');
+            $this->assertNoPlaceholder($command['command']);
+            [$exitCode, $output] = $this->shell($command['command'] . ' --format json');
             self::assertSame(0, $exitCode, $output);
             self::assertStringContainsString('"record_count": 1', $output);
         }
-        self::assertFileExists($this->project . '/input.add_learning_note.md');
-        self::assertFileExists($this->project . '/input.update_skill.md');
-        self::assertStringContainsString('agent-learning-note publish', (string) file_get_contents($this->project . '/input.add_learning_note.md'));
-        self::assertStringContainsString('proposal-import', (string) file_get_contents($this->project . '/input.update_skill.md'));
+        $notePrompt = $this->project . '/input.add_learning_note.testing.schema.single_ddl_source.md';
+        $skillPrompt = $this->project . '/input.update_skill.testing.schema.single_ddl_source.md';
+        self::assertFileExists($notePrompt);
+        self::assertFileExists($skillPrompt);
+        self::assertStringContainsString('agent-learning-note publish', (string) file_get_contents($notePrompt));
+        self::assertStringNotContainsString('## Required result schema', (string) file_get_contents($notePrompt));
+
+        // The skill group's import must accept Findings that only match the custom pattern.
+        [$exitCode, $output] = $this->shell(end($next['commands'])['command'] . ' --format json');
+        self::assertSame(0, $exitCode, $output);
+        /** @var array{next_action: array{command_templates: list<array{command: string, argv: list<string>, placeholders: array<string, string>}>}} $skillStep */
+        $skillStep = json_decode($output, true, 512, JSON_THROW_ON_ERROR);
+        self::assertStringContainsString('--task-id-pattern', $skillStep['next_action']['command_templates'][0]['command']);
+        $output = $this->authorFromPromptAndRun((string) file_get_contents($skillPrompt), $skillStep['next_action']['command_templates'][0]);
+        self::assertStringContainsString('Imported proposal: proposal.', $output);
+    }
+
+    public function testUnrelatedPatternKeysSplitEvenWithOneClassification(): void
+    {
+        $first = $this->createFinding('finding.2026-12-03.b00007', LearningClassification::UPDATE_SKILL);
+        $second = $this->createFinding('finding.2026-12-03.b00008', LearningClassification::UPDATE_SKILL, patternKey: 'deploy.release.marker_order');
+
+        $next = $this->prepareJson(['--finding', $first, '--finding', $second])['next_action'];
+
+        self::assertSame('split_selection', $next['kind']);
+        self::assertCount(2, $next['commands']);
+        self::assertNull(ConsolidationResultContract::exampleFor([$this->finding($first), $this->finding($second)]));
+    }
+
+    public function testEmptySelectionKeepsAnObjectShape(): void
+    {
+        $json = json_encode(\voku\AgentLearning\ConsolidationNextStep::fromFindings([], new \voku\AgentLearning\ConsolidationPrepareContext('/root'))->toArray(), JSON_THROW_ON_ERROR);
+
+        self::assertStringContainsString('"findings_by_classification":{}', $json);
+        self::assertStringContainsString('"kind":"none"', $json);
     }
 
     public function testLearningNoteHandoffRunsTheNoteOwnerAsPrinted(): void
@@ -220,8 +268,9 @@ final class ConsolidationHandoffTest extends TestCase
         self::assertSame('author_learning_note', $next['kind']);
         self::assertSame('agent-learning-note', $next['required_skill']);
         self::assertStringNotContainsString('proposal-import', json_encode($next, JSON_THROW_ON_ERROR));
-        $this->assertNoPlaceholder($next['commands'][0]);
-        [$exitCode, $output] = $this->shell($next['commands'][0]);
+        self::assertSame('commands_then_command_templates', $next['run_order']);
+        $this->assertNoPlaceholder($next['commands'][0]['command']);
+        [$exitCode, $output] = $this->shell($next['commands'][0]['command']);
         self::assertSame(0, $exitCode, $output);
         self::assertStringContainsString($id, $output);
         self::assertStringContainsString('{CANDIDATE_JSON}', $next['command_templates'][0]['command']);
@@ -235,12 +284,20 @@ final class ConsolidationHandoffTest extends TestCase
         if (preg_match('/Example for this selection[^\n]*\n\n```json\n(.*?)\n```/s', $prompt, $match) !== 1) {
             self::fail('prompt has no example');
         }
-        $resultPath = $this->project . '/result.json';
-        file_put_contents($resultPath, $match[1]);
-
         self::assertSame(['RESULT_JSON'], array_keys($template['placeholders']));
+        $resultPath = $this->project . '/result.json';
         $command = str_replace('{RESULT_JSON}', escapeshellarg($resultPath), $template['command']);
         $this->assertNoPlaceholder($command);
+
+        // Importing the example unchanged must fail: it would turn the placeholders into a Proposal.
+        file_put_contents($resultPath, $match[1]);
+        [$exitCode, $output] = $this->shell($command);
+        self::assertNotSame(0, $exitCode, $output);
+        self::assertStringContainsString('unfilled example placeholder', $output);
+
+        /** @var array<string, mixed> $example */
+        $example = json_decode($match[1], true, 512, JSON_THROW_ON_ERROR);
+        file_put_contents($resultPath, json_encode(self::fill($example), JSON_THROW_ON_ERROR));
         [$exitCode, $output] = $this->shell($command);
         self::assertSame(0, $exitCode, $output);
 
@@ -259,15 +316,36 @@ final class ConsolidationHandoffTest extends TestCase
      */
     private function exampleFor(array $findingIds): array
     {
-        $validator = new FindingValidator(taskIdPattern: '/^.+$/');
-        $findings = array_map(
-            fn (string $id) => $validator->validateFile($this->root . '/findings/validated/' . $id . '.json'),
-            $findingIds,
-        );
-        $example = ConsolidationResultContract::exampleFor($findings);
+        $example = ConsolidationResultContract::exampleFor(array_map($this->finding(...), $findingIds));
         self::assertNotNull($example);
 
-        return $example;
+        return self::fill($example);
+    }
+
+    private function finding(string $id): \voku\AgentLearning\Finding
+    {
+        return (new FindingValidator(taskIdPattern: '/^.+$/'))->validateFile($this->root . '/findings/validated/' . $id . '.json');
+    }
+
+    /**
+     * What an author does with the example: replace every marked value.
+     *
+     * @param array<array-key, mixed> $value
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function fill(array $value, string $path = ''): array
+    {
+        foreach ($value as $key => $item) {
+            $itemPath = $path === '' ? (string) $key : $path . '.' . $key;
+            if (is_array($item)) {
+                $value[$key] = self::fill($item, $itemPath);
+            } elseif (is_string($item) && str_contains($item, ConsolidationResultContract::PLACEHOLDER_MARKER)) {
+                $value[$key] = 'Authored ' . $itemPath . ' for the drifted DDL case.';
+            }
+        }
+
+        return $value;
     }
 
     /**
@@ -330,7 +408,7 @@ final class ConsolidationHandoffTest extends TestCase
         return $decoded;
     }
 
-    private function createFinding(string $id, ?LearningClassification $classification = null, string $taskId = 'PROJECT-233', ?string $pattern = null): string
+    private function createFinding(string $id, ?LearningClassification $classification = null, string $taskId = 'PROJECT-233', ?string $pattern = null, string $patternKey = 'testing.schema.single_ddl_source'): string
     {
         $patternArgs = $pattern === null ? '' : ' --task-id-pattern ' . escapeshellarg($pattern);
         [$exitCode, $output] = $this->shell('vendor/bin/agent-learning finding-create --root ' . escapeshellarg($this->root) . $patternArgs . ' ' . implode(' ', array_map(escapeshellarg(...), [
@@ -350,7 +428,7 @@ final class ConsolidationHandoffTest extends TestCase
 
         if ($classification !== null) {
             $options = $classification === LearningClassification::IGNORE ? [] : [
-                '--pattern-key', 'testing.schema.single_ddl_source',
+                '--pattern-key', $patternKey,
                 '--given', 'A test shadows a real table.',
                 '--when', 'The test creates its table.',
                 '--then', 'The DDL comes from the real schema.',
