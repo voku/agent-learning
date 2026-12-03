@@ -93,6 +93,7 @@ final class ConsolidationHandoffTest extends TestCase
             'constraint_object' => [
                 [['constraint' => ['engine' => 'eslint'] + $constraint['constraint']] + $constraint, 'unsupported constraint engine: eslint'],
                 [array_diff_key($constraint, ['constraint' => true]), 'constraint target_type requires constraint object'],
+                [['constraint' => $constraint['constraint']] + $updateExample, 'constraint specification requires target_type=constraint'],
             ],
             'constraint_promotion' => [[array_diff_key($constraint, ['critical_incident' => true, 'critical_incident_justification' => true]), 'requires several source findings or critical incident justification']],
             'no_placeholders' => [[ConsolidationResultContract::exampleFor([$this->finding($skill)]) ?? [], 'unfilled example placeholder in consolidation result field: reason']],

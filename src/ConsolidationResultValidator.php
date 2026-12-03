@@ -136,6 +136,9 @@ final class ConsolidationResultValidator
         $this->assertLearningDecisionMatchesDurableAction($learningDecision, $action, $targetType, $data);
 
         $constraint = null;
+        if ($targetType !== GuidanceType::CONSTRAINT->value && ($data['constraint'] ?? null) !== null) {
+            throw new ValidationException('', null, null, 'constraint specification requires target_type=constraint');
+        }
         if ($targetType === GuidanceType::CONSTRAINT->value) {
             $constraintRecord = $data['constraint'] ?? null;
             if (!is_array($constraintRecord)) {

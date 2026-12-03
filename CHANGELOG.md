@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Consolidation import rejects a `constraint` object on a result whose `target_type` is not `constraint` (#238). 0.24.0 discarded it without notice, so the candidate Proposal did not carry what the author wrote. The stored-Proposal validator already rejected this combination with the same message.
+
 ## [0.24.0] - 2026-12-03
 
 ### Added
