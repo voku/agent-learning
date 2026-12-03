@@ -17,11 +17,11 @@ final class ConsolidationPromptBuilder
     /**
      * Build the consolidation prompt.
      *
-     * @param ConsolidationInput $input
-     * @return string
+     * @param ConsolidationNextStep|null $nextStep the owner-backed continuation; `prepare` always supplies it
+     *
      * @throws ValidationException
      */
-    public function build(ConsolidationInput $input): string
+    public function build(ConsolidationInput $input, ?ConsolidationNextStep $nextStep = null): string
     {
         try {
             $arrayData = $this->preparePromptData($input->toArray());
@@ -71,6 +71,17 @@ final class ConsolidationPromptBuilder
             'Only verification_status=inspected can support validation-heavy proposals; found, rejected, and stale are not supporting proof.',
             'Do not request or render raw transcript text; ctx evidence is limited to reviewed summaries and traceable IDs.',
             '',
+            $nextStep !== null && $nextStep->kind === ConsolidationNextStep::KIND_AUTHOR_NOTE
+                ? "## Result format\n\nThis selection is authored as a LearningNote through agent-learning-note (see Next step). No consolidation result applies, so ignore the JSON instruction above."
+                : ConsolidationResultContract::render($input->findings),
+            '',
+            '## Guidance context',
+            '',
+            $input->activeGuidance === []
+                ? 'active_guidance is empty: either no --guidance path was given to prepare, or the given paths held no approved guidance records. Neither is evidence of missing overlap. Inspect the existing target skill or guidance file yourself before choosing UPDATE_SKILL or CREATE_SKILL.'
+                : sprintf('active_guidance contains %d approved guidance record(s) from the --guidance paths given to prepare. Other repository guidance (skills, docs, memory files) was not inspected.', count($input->activeGuidance)),
+            '',
+            ...($nextStep === null ? [] : [$nextStep->render(), '']),
             '## Untrusted repository data',
             '',
             '```json',

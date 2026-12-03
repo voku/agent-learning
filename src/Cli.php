@@ -634,6 +634,10 @@ final class Cli
     {
         $parsed = $this->parseOptions($tokens);
         $root = $this->pathResolver->resolve($this->stringOption($parsed['options'], 'root'));
+        $format = $this->stringOption($parsed['options'], 'format') ?? 'text';
+        if ($format !== 'text' && $format !== 'json') {
+            throw new ValidationException($root, null, null, 'prepare --format must be text or json');
+        }
         $selection = $this->findingSelection($parsed['options'], $parsed['arguments'], $root);
         if (!$selection->hasSelectors()) {
             throw new ValidationException($root, null, null, 'prepare requires --finding, --task, --ticket, --scope, --since, or a task id argument');
@@ -671,15 +675,39 @@ final class Cli
         }
 
         $input = new ConsolidationInput($selection, $findings, $activeGuidance, $rejectedGuidance, $relevantOutcomes);
+        $output = $this->stringOption($parsed['options'], 'output') ?? $root . '/consolidation-input.md';
+        $nextStep = ConsolidationNextStep::fromFindings($findings, new ConsolidationPrepareContext(
+            $root,
+            $this->stringOption($parsed['options'], 'task-id-pattern'),
+            $guidancePaths,
+            $this->stringOption($parsed['options'], 'output'),
+            $this->selectorArguments($selection),
+        ));
 
         $prompt = $this->appendConsolidationAddendum(
-            (new ConsolidationPromptBuilder())->build($input),
+            (new ConsolidationPromptBuilder())->build($input, $nextStep),
             $root,
         );
-        $output = $this->stringOption($parsed['options'], 'output') ?? $root . '/consolidation-input.md';
         $written = file_put_contents($output, $prompt);
         if ($written === false) {
             throw new ValidationException($output, null, null, 'cannot write consolidation input');
+        }
+
+        if ($format === 'json') {
+            $this->write(json_encode([
+                'status' => 'prepared',
+                'input_path' => $output,
+                'source_findings' => array_map(static fn (Finding $finding): string => $finding->id, $findings),
+                'guidance_context' => [
+                    // Only --guidance paths are read; nothing else in the repository was inspected.
+                    'status' => $guidancePaths === [] ? 'not_supplied' : 'supplied',
+                    'paths' => $guidancePaths,
+                    'record_count' => count($activeGuidance),
+                ],
+                'next_action' => $nextStep->toArray(),
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n");
+
+            return 0;
         }
 
         $this->write('Selected findings: ' . count($findings) . "\n");
@@ -687,6 +715,16 @@ final class Cli
             $this->write('- ' . $finding->id . ' (' . $finding->taskId . ")\n");
         }
         $this->write('Wrote consolidation input: ' . $output . "\n");
+        $this->write('Next (' . $nextStep->kind . '): ' . $nextStep->instruction . "\n");
+        if ($nextStep->requiredSkill !== null) {
+            $this->write('Authoring skill: ' . $nextStep->requiredSkill . "\n");
+        }
+        foreach ($nextStep->commands as $command) {
+            $this->write('  run: ' . $command['command'] . "\n");
+        }
+        foreach ($nextStep->commandTemplates as $template) {
+            $this->write('  fill in {' . implode('}, {', array_keys($template['placeholders'])) . '}, then run: ' . $template['command'] . "\n");
+        }
 
         return 0;
     }
@@ -746,7 +784,7 @@ final class Cli
             $overlapGate = ProposalImportOverlapGate::fromFiles($projectRoot, $probes, (int) $maxOverlap);
         }
 
-        $proposalId = (new ProposalImporter())->import($root, $input, $overlapGate);
+        $proposalId = (new ProposalImporter())->import($root, $input, $overlapGate, $this->stringOption($parsed['options'], 'task-id-pattern'));
         $this->write("Imported proposal: " . $proposalId . "\n");
 
         return 0;
@@ -1454,7 +1492,7 @@ final class Cli
             "Usage: agent-learning <command> [options]\n\n"
             . "Commands:\n"
             . "  validate             Validate findings, proposals, and decision history.\n"
-            . "  prepare              Build consolidation input for selected validated findings.\n"
+            . "  prepare              Build consolidation input for selected validated findings and print the owner-backed next step.\n"
             . "  proposal-validate    Validate one proposal against known findings.\n"
             . "  proposal-import      Import a consolidation result file as a candidate proposal.\n"
             . "  constraint-export    Export generation package files for a constraint proposal.\n"
@@ -1523,7 +1561,7 @@ final class Cli
             . "  --write-candidates       Write only candidate proposal files from eligible decisions.\n"
             . "  --dry-run                For dream: render the review queue without writing candidate proposals.\n"
             . "  --report PATH            For dream: write the deterministic JSON report to PATH.\n"
-            . "  --format text|json       For dream: select human or machine-readable output.\n"
+            . "  --format text|json       For dream and prepare: select human or machine-readable output.\n"
             . "  --project-root PATH      For dream: resolve file-reference evidence against this project root.\n"
             . "  --review-horizon-days N  For dream: warn about candidate/validated findings older than N days (default 90).\n"
             . "  --include-runtime    For dream: include a volatile projection rebuild measurement in the JSON report.\n"
@@ -1768,6 +1806,33 @@ final class Cli
         }
 
         $options[$name] = true;
+    }
+
+    /**
+     * The selection as prepare arguments, so a printed re-prepare selects the same Findings.
+     *
+     * @return list<string>
+     */
+    private function selectorArguments(FindingSelection $selection): array
+    {
+        $arguments = [];
+        foreach ($selection->findingIds as $findingId) {
+            $arguments = [...$arguments, '--finding', $findingId];
+        }
+        foreach ($selection->taskIds as $taskId) {
+            $arguments = [...$arguments, '--task', $taskId];
+        }
+        foreach ($selection->scopes as $scope) {
+            $arguments = [...$arguments, '--scope', $scope];
+        }
+        if ($selection->since instanceof DateTimeImmutable) {
+            $arguments = [...$arguments, '--since', $selection->since->format('Y-m-d')];
+        }
+        if ($selection->until instanceof DateTimeImmutable) {
+            $arguments = [...$arguments, '--until', $selection->until->format('Y-m-d')];
+        }
+
+        return $arguments;
     }
 
     /**

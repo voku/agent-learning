@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-03
+
+### Added
+
+- `prepare` hands over how to continue (#233). Previously the prompt asked for "the required result schema" without containing it, and `prepare` printed only the input path. An agent rebuilt the format from older Proposal files and the validator source.
+  - **Schema:** the prompt has a "Required result schema" section rendered from `ConsolidationResultContract`. It holds the keys and enum values the validators accept, the `constraint` object, and every conditional rule, including the per-action import rules (`ADD` needs `new`, `DELETE` needs `old`, `REPLACE` both, non-constraint results need `boundary` and a `validation` list). A test pins each rendered rule to the import rejection it describes.
+  - **Example:** when the selection has one classification and one pattern key, the prompt adds an example that cites the selected Findings. Its values carry a `{{FILL: ...}}` marker.
+  - **Next step:** a "Next step" section depends on the selection:
+    - unclassified → `finding-classify`, then the same selection again;
+    - several classifications or unrelated pattern keys → one `prepare` per group, each with its own output file and the original `--guidance` and `--task-id-pattern`;
+    - `ADD_LEARNING_NOTE` → the `agent-learning-note` prepare/publish owner, without the consolidation schema;
+    - `UPDATE_SKILL`/`CREATE_SKILL` → `agent-skill-promotion` and `proposal-import`;
+    - `NO_DURABLE_LEARNING`/`IGNORE` → `proposal-import`.
+  - **Output:** the CLI prints the step. `prepare --format=json` returns it as `next_action` and adds `guidance_context` (`status`, `paths`, `record_count`). In `next_action`, executable `commands` are kept apart from `command_templates`, whose `{PLACEHOLDER}`s are declared. Each command entry has a shell string and an `argv`, and `run_order` says which list comes first.
+- `proposal-import --task-id-pattern` validates source Findings under the same pattern `prepare` used. Before this, Findings that matched only a custom pattern could be prepared but not imported.
+
+### Changed
+
+- A consolidation result whose values still contain the example marker `{{FILL:` is rejected on import, so an unedited example cannot become a candidate Proposal.
+- The prompt says what guidance context it actually used. An empty `active_guidance` is no longer readable as "no overlapping guidance".
+- `agent-learning-consumer` no longer tells agents to copy an existing result as the format source. `agent-skill-promotion` defers to the step `prepare` printed when that step is not skill authoring.
+
 ## [0.23.6] - 2026-12-02
 
 ### Added
