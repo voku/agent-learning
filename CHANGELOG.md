@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- `prepare` hands over how to continue (#233). The consolidation prompt now has a "Required result schema" section, rendered from the same `ConsolidationResultContract` definitions the validator enforces: allowed and forbidden keys, every `Action`, `LearningClassification` and `GuidanceType` value, and the conditional rules (for example, `IGNORE` needs `action: NO_DURABLE_LEARNING`, and `CREATE_SKILL` needs `ADD` plus an overlap check of at most 50%). It also has a "Next step" section that depends on the selected Findings' classification. Unclassified Findings are classified first. A mixed selection is split. `ADD_LEARNING_NOTE` goes to the `agent-learning-note` prepare/publish owner. `UPDATE_SKILL`/`CREATE_SKILL` go to `agent-skill-promotion` and `proposal-import`. `NO_DURABLE_LEARNING`/`IGNORE` go to `proposal-import`. The CLI prints the same step, and `prepare --format=json` returns it as `next_action` (`kind`, `required_skill`, `commands`, `expected_artifact`, `approval_required_for_activation`) together with `guidance_context`. Previously the prompt asked for "the required result schema" without containing it, so an agent rebuilt the format from older Proposal files and the validator source.
+- The prompt states whether guidance context was supplied. An empty `active_guidance` (no `--guidance`) is no longer readable as "no overlapping guidance".
+
+### Changed
+
+- `agent-learning-consumer` no longer tells agents to copy an existing result as the format source, and `agent-skill-promotion` defers to the step `prepare` printed when it is not a skill-authoring step.
+
 ## [0.23.6] - 2026-12-02
 
 ### Added

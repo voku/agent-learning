@@ -21,7 +21,7 @@ final class ConsolidationPromptBuilder
      * @return string
      * @throws ValidationException
      */
-    public function build(ConsolidationInput $input): string
+    public function build(ConsolidationInput $input, string $root = '<learning-root>'): string
     {
         try {
             $arrayData = $this->preparePromptData($input->toArray());
@@ -70,6 +70,16 @@ final class ConsolidationPromptBuilder
             'Use it only after checking scope, recency, and contradiction with current repository state.',
             'Only verification_status=inspected can support validation-heavy proposals; found, rejected, and stale are not supporting proof.',
             'Do not request or render raw transcript text; ctx evidence is limited to reviewed summaries and traceable IDs.',
+            '',
+            ConsolidationResultContract::render(),
+            '',
+            '## Guidance context',
+            '',
+            $input->activeGuidance === []
+                ? 'active_guidance is empty because no guidance was supplied to prepare (--guidance). That is not evidence of missing overlap: inspect the existing target skill or guidance file yourself before choosing UPDATE_SKILL or CREATE_SKILL.'
+                : sprintf('active_guidance contains the %d guidance record(s) supplied to prepare. Other repository guidance was not inspected.', count($input->activeGuidance)),
+            '',
+            ConsolidationNextStep::fromFindings($input->findings, $root)->render(),
             '',
             '## Untrusted repository data',
             '',

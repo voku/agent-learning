@@ -29,8 +29,7 @@ final class ConsolidationResultValidator
         $this->redactionGuard->assertSafeValue($data, 'consolidation-result');
 
         // 2. Reject approval fields or status fields supplied by LLM
-        $forbiddenKeys = ['id', 'status', 'proposed_by', 'approved_by', 'approved_at', 'created_at'];
-        foreach ($forbiddenKeys as $key) {
+        foreach (ConsolidationResultContract::FORBIDDEN_KEYS as $key) {
             if (array_key_exists($key, $data)) {
                 throw new ValidationException('', null, null, sprintf('forbidden field supplied in consolidation result: %s', $key));
             }
@@ -48,25 +47,7 @@ final class ConsolidationResultValidator
         }
 
         // 4. Validate fields matching the action type
-        $allowedCommon = ['action', 'source_findings', 'reason', 'remaining_uncertainty', 'learning_decision', 'pattern_key', 'validation_case'];
-        $allowedNoDurable = [...$allowedCommon, 'existing_guidance_id'];
-        $allowedDurable = [
-            ...$allowedCommon,
-            'target_type',
-            'target',
-            'scope',
-            'old',
-            'new',
-            'boundary',
-            'validation',
-            'constraint',
-            'critical_incident',
-            'critical_incident_justification',
-            'false_positive_risk_justification',
-            'overlap_check',
-        ];
-
-        $allowedKeys = ($action === Action::NO_DURABLE_LEARNING) ? $allowedNoDurable : $allowedDurable;
+        $allowedKeys = ConsolidationResultContract::allowedKeys($action);
         foreach (array_keys($data) as $key) {
             if (!in_array($key, $allowedKeys, true)) {
                 throw new ValidationException('', null, null, sprintf('unknown field for action %s: %s', $action->value, $key));
@@ -119,15 +100,7 @@ final class ConsolidationResultValidator
 
         // Handle NO_DURABLE_LEARNING
         if ($action === Action::NO_DURABLE_LEARNING) {
-            if (
-                $learningDecision !== null
-                &&
-                $learningDecision !== LearningClassification::IGNORE
-                &&
-                $learningDecision !== LearningClassification::NO_DURABLE_LEARNING
-                &&
-                $learningDecision !== LearningClassification::ADD_LEARNING_NOTE
-            ) {
+            if ($learningDecision !== null && !in_array($learningDecision, ConsolidationResultContract::noDurableDecisions(), true)) {
                 throw new ValidationException('', null, null, 'NO_DURABLE_LEARNING allows only IGNORE, NO_DURABLE_LEARNING or ADD_LEARNING_NOTE learning_decision');
             }
 
@@ -328,7 +301,7 @@ final class ConsolidationResultValidator
 
             return null;
         }
-        if (!is_string($value) || preg_match('/^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$/', $value) !== 1) {
+        if (!is_string($value) || preg_match(ConsolidationResultContract::PATTERN_KEY_REGEX, $value) !== 1) {
             throw new ValidationException('', null, null, 'pattern_key must use stable dot-separated lowercase segments');
         }
 
@@ -368,7 +341,7 @@ final class ConsolidationResultValidator
                 throw new ValidationException('', null, null, 'CREATE_SKILL requires overlap_check');
             }
             $maxOverlapPercent = $overlap['max_overlap_percent'] ?? null;
-            if ((!is_int($maxOverlapPercent) && !is_float($maxOverlapPercent)) || $maxOverlapPercent > 50) {
+            if ((!is_int($maxOverlapPercent) && !is_float($maxOverlapPercent)) || $maxOverlapPercent > ConsolidationResultContract::CREATE_SKILL_MAX_OVERLAP_PERCENT) {
                 throw new ValidationException('', null, null, 'CREATE_SKILL requires overlap_check.max_overlap_percent <= 50');
             }
         }
