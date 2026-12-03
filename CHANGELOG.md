@@ -4,8 +4,15 @@
 
 ### Added
 
-- `prepare` hands over how to continue (#233). The consolidation prompt now has a "Required result schema" section, rendered from the same `ConsolidationResultContract` definitions the validator enforces: allowed and forbidden keys, every `Action`, `LearningClassification` and `GuidanceType` value, and the conditional rules (for example, `IGNORE` needs `action: NO_DURABLE_LEARNING`, and `CREATE_SKILL` needs `ADD` plus an overlap check of at most 50%). It also has a "Next step" section that depends on the selected Findings' classification. Unclassified Findings are classified first. A mixed selection is split. `ADD_LEARNING_NOTE` goes to the `agent-learning-note` prepare/publish owner. `UPDATE_SKILL`/`CREATE_SKILL` go to `agent-skill-promotion` and `proposal-import`. `NO_DURABLE_LEARNING`/`IGNORE` go to `proposal-import`. The CLI prints the same step, and `prepare --format=json` returns it as `next_action` (`kind`, `required_skill`, `commands`, `expected_artifact`, `approval_required_for_activation`) together with `guidance_context`. Previously the prompt asked for "the required result schema" without containing it, so an agent rebuilt the format from older Proposal files and the validator source.
-- The prompt states whether guidance context was supplied. An empty `active_guidance` (no `--guidance`) is no longer readable as "no overlapping guidance".
+- `prepare` hands over how to continue (#233). The consolidation prompt now has a "Required result schema" section rendered from `ConsolidationResultContract`, the definitions the validator enforces: allowed and forbidden keys, every `Action`, `LearningClassification`, `GuidanceType` and constraint enum value, the `constraint` object keys, and each conditional rule (for example, `IGNORE` needs `action: NO_DURABLE_LEARNING`, `CREATE_SKILL` needs `ADD` and an overlap of at most 50%, and constraint results need two source Findings or a critical incident). Each rendered rule is pinned by a test to the import rejection it describes. When the selection has one classification with a consolidation result, the prompt adds a valid example citing the selected Findings. A "Next step" section depends on that classification:
+  - unclassified → `finding-classify`, then the same `prepare` again;
+  - mixed → one `prepare` per classification, each with its own output file and the original `--guidance` and `--task-id-pattern`;
+  - `ADD_LEARNING_NOTE` → the `agent-learning-note` prepare/publish owner;
+  - `UPDATE_SKILL`/`CREATE_SKILL` → `agent-skill-promotion` and `proposal-import`;
+  - `NO_DURABLE_LEARNING`/`IGNORE` → `proposal-import`.
+
+  The CLI prints the step. `prepare --format=json` returns it as `next_action`, with `commands` that run as printed kept apart from `command_templates` whose `{PLACEHOLDER}` values need authored input. The JSON also has `guidance_context` (`status`, `paths`, `record_count`). Previously the prompt asked for "the required result schema" without containing it, so an agent rebuilt the format from older Proposal files and the validator source.
+- The prompt says what guidance context it actually used. An empty `active_guidance` is no longer readable as "no overlapping guidance".
 
 ### Changed
 

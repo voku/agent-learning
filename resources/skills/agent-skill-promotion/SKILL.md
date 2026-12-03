@@ -48,7 +48,7 @@ vendor/bin/agent-learning prepare \
 
 Use the generated consolidation input as the Learning-owned evidence envelope. Do not reconstruct Finding JSON, proposal history, or active guidance from private storage.
 
-`prepare` prints the next step for the selection (`--format=json` returns it as `next_action`). Continue here only when its kind is `author_consolidation_result` with `required_skill: agent-skill-promotion`. For any other kind (classify first, split the selection, LearningNote owner), follow that step instead of this skill.
+`prepare` prints the next step for the selection (`--format=json` returns it as `next_action`). Continue here only when its kind is `author_consolidation_result` with `required_skill: agent-skill-promotion`. For any other kind (classify first, split the selection, LearningNote owner), follow that step instead of this skill. Its `commands` run as printed; its `command_templates` name every `{PLACEHOLDER}` you must fill.
 
 This skill handles only Findings whose current Learning classification is `UPDATE_SKILL` or `CREATE_SKILL`. If the prepared evidence is unclassified, classified differently, materially contradictory, or spans unrelated patterns, return `SKILL_PROMOTION_BLOCKED` naming the step `prepare` printed. Do not change the classification silently.
 

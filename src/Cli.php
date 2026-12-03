@@ -675,26 +675,34 @@ final class Cli
         }
 
         $input = new ConsolidationInput($selection, $findings, $activeGuidance, $rejectedGuidance, $relevantOutcomes);
+        $output = $this->stringOption($parsed['options'], 'output') ?? $root . '/consolidation-input.md';
+        $nextStep = ConsolidationNextStep::fromFindings(
+            $findings,
+            $root,
+            $this->stringOption($parsed['options'], 'task-id-pattern'),
+            $guidancePaths,
+            $this->stringOption($parsed['options'], 'output'),
+        );
 
         $prompt = $this->appendConsolidationAddendum(
-            (new ConsolidationPromptBuilder())->build($input, $root, $this->stringOption($parsed['options'], 'task-id-pattern')),
+            (new ConsolidationPromptBuilder())->build($input, $nextStep),
             $root,
         );
-        $output = $this->stringOption($parsed['options'], 'output') ?? $root . '/consolidation-input.md';
         $written = file_put_contents($output, $prompt);
         if ($written === false) {
             throw new ValidationException($output, null, null, 'cannot write consolidation input');
         }
 
-        $nextStep = ConsolidationNextStep::fromFindings($findings, $root, $this->stringOption($parsed['options'], 'task-id-pattern'));
         if ($format === 'json') {
             $this->write(json_encode([
                 'status' => 'prepared',
                 'input_path' => $output,
                 'source_findings' => array_map(static fn (Finding $finding): string => $finding->id, $findings),
                 'guidance_context' => [
-                    'status' => $activeGuidance === [] ? 'not_supplied' : 'supplied',
-                    'count' => count($activeGuidance),
+                    // Only --guidance paths are read; nothing else in the repository was inspected.
+                    'status' => $guidancePaths === [] ? 'not_supplied' : 'supplied',
+                    'paths' => $guidancePaths,
+                    'record_count' => count($activeGuidance),
                 ],
                 'next_action' => $nextStep->toArray(),
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n");
@@ -712,7 +720,10 @@ final class Cli
             $this->write('Authoring skill: ' . $nextStep->requiredSkill . "\n");
         }
         foreach ($nextStep->commands as $command) {
-            $this->write('  ' . $command . "\n");
+            $this->write('  run: ' . $command . "\n");
+        }
+        foreach ($nextStep->commandTemplates as $template) {
+            $this->write('  fill in {' . implode('}, {', array_keys($template['placeholders'])) . '}, then run: ' . $template['command'] . "\n");
         }
 
         return 0;

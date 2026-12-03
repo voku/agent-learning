@@ -21,7 +21,10 @@ final class ConsolidationPromptBuilder
      * @return string
      * @throws ValidationException
      */
-    public function build(ConsolidationInput $input, string $root = ConsolidationNextStep::ROOT_PLACEHOLDER, ?string $taskIdPattern = null): string
+    /**
+     * @param ConsolidationNextStep|null $nextStep the owner-backed continuation; `prepare` always supplies it
+     */
+    public function build(ConsolidationInput $input, ?ConsolidationNextStep $nextStep = null): string
     {
         try {
             $arrayData = $this->preparePromptData($input->toArray());
@@ -71,16 +74,15 @@ final class ConsolidationPromptBuilder
             'Only verification_status=inspected can support validation-heavy proposals; found, rejected, and stale are not supporting proof.',
             'Do not request or render raw transcript text; ctx evidence is limited to reviewed summaries and traceable IDs.',
             '',
-            ConsolidationResultContract::render(),
+            ConsolidationResultContract::render($input->findings),
             '',
             '## Guidance context',
             '',
             $input->activeGuidance === []
-                ? 'active_guidance is empty because no guidance was supplied to prepare (--guidance). That is not evidence of missing overlap: inspect the existing target skill or guidance file yourself before choosing UPDATE_SKILL or CREATE_SKILL.'
-                : sprintf('active_guidance contains the %d guidance record(s) supplied to prepare. Other repository guidance was not inspected.', count($input->activeGuidance)),
+                ? 'active_guidance is empty: either no --guidance path was given to prepare, or the given paths held no approved guidance records. Neither is evidence of missing overlap. Inspect the existing target skill or guidance file yourself before choosing UPDATE_SKILL or CREATE_SKILL.'
+                : sprintf('active_guidance contains %d approved guidance record(s) from the --guidance paths given to prepare. Other repository guidance (skills, docs, memory files) was not inspected.', count($input->activeGuidance)),
             '',
-            ConsolidationNextStep::fromFindings($input->findings, $root, $taskIdPattern)->render(),
-            '',
+            ...($nextStep === null ? [] : [$nextStep->render(), '']),
             '## Untrusted repository data',
             '',
             '```json',

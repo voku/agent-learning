@@ -10,6 +10,8 @@ namespace voku\AgentLearning;
  *
  * Keeping both on one definition means an agent never has to read old Proposal
  * files or the validator source to learn which fields a result may carry.
+ * Tests pin every rendered conditional rule to a validator rejection, and every
+ * rendered example to a successful import.
  */
 final class ConsolidationResultContract
 {
@@ -34,6 +36,22 @@ final class ConsolidationResultContract
         'critical_incident_justification',
         'false_positive_risk_justification',
         'overlap_check',
+    ];
+
+    /** Keys of the `constraint` object, as ConstraintSpecificationParser reads them. */
+    public const CONSTRAINT_KEYS = [
+        'rule_id',
+        'engine',
+        'rule_class_name',
+        'target_rule_path',
+        'registration_files',
+        'scope',
+        'violation',
+        'allowed_boundaries',
+        'detectability',
+        'false_positive_risk',
+        'validation_commands',
+        'example_rule_paths',
     ];
 
     public const CREATE_SKILL_MAX_OVERLAP_PERCENT = 50;
@@ -63,15 +81,36 @@ final class ConsolidationResultContract
     }
 
     /**
-     * Markdown section describing the result contract for the consolidation prompt.
+     * The conditional rules, in the wording the prompt renders.
+     *
+     * @return array<string, string> rule id => rendered rule
      */
-    public static function render(): string
+    public static function conditionalRules(): array
     {
-        $values = static fn (array $cases): string => implode(', ', array_map(
-            static fn (\BackedEnum $case): string => '`' . $case->value . '`',
-            $cases,
-        ));
-        $keys = static fn (array $keys): string => implode(', ', array_map(static fn (string $key): string => '`' . $key . '`', $keys));
+        $values = self::enumValues(...);
+
+        return [
+            'decision_needs_pattern' => 'Every `learning_decision` except `IGNORE` requires `pattern_key` and `validation_case`.',
+            'no_durable_decisions' => '`action: NO_DURABLE_LEARNING` allows only ' . $values(self::noDurableDecisions()) . ' as `learning_decision`, plus an optional non-empty `existing_guidance_id`.',
+            'ignore_needs_no_durable' => '`learning_decision` `IGNORE` or `NO_DURABLE_LEARNING` requires `action: NO_DURABLE_LEARNING`.',
+            'durable_target' => 'Every other action requires `target_type` (one of ' . $values(GuidanceType::cases()) . '), a non-empty `target` and a non-empty `scope` list.',
+            'durable_text' => '`old`, `new` and `boundary` are each a string or null; `validation` is a list of command strings.',
+            'update_skill_target' => '`UPDATE_SKILL` requires `target_type: skill`.',
+            'create_skill' => '`CREATE_SKILL` requires `action: ADD`, `target_type: skill` and `overlap_check` with a non-empty `inspected` list, a numeric `max_overlap_percent` of at most ' . self::CREATE_SKILL_MAX_OVERLAP_PERCENT . ' and a non-empty `decision`.',
+            'constraint_object' => '`target_type: constraint` requires a `constraint` object with ' . self::keyList(self::CONSTRAINT_KEYS) . '. `engine` is one of ' . $values(ConstraintEngine::cases()) . ', `detectability` one of ' . $values(Detectability::cases()) . ', `false_positive_risk` one of ' . $values(FalsePositiveRisk::cases()) . '. `target`, `scope`, `boundary` and `validation` default from it.',
+            'constraint_promotion' => 'A constraint result also needs `action: ADD`; two or more source Findings, or `critical_incident: true`, or a non-empty `critical_incident_justification`; a non-empty `false_positive_risk_justification` when `false_positive_risk` is `high`; and for `phpstan`, `phpcs` and `php_cs_fixer` a validation command naming that tool plus a `target_rule_path` with a `phpstan`, `Sniffs` or `fixer` path segment. Constraint results usually omit `learning_decision`; author them through `agent-hard-constraint-author`.',
+            'scope_justification' => 'A `scope` entry outside the source Findings\' scope needs its justification in `reason`.',
+        ];
+    }
+
+    /**
+     * Markdown section describing the result contract for the consolidation prompt.
+     *
+     * @param list<Finding> $findings the selected Findings; the example cites them
+     */
+    public static function render(array $findings = []): string
+    {
+        $values = self::enumValues(...);
 
         $lines = [
             '## Required result schema',
@@ -81,59 +120,113 @@ final class ConsolidationResultContract
             '- `action` (required): one of ' . $values(Action::cases()) . '.',
             '- `source_findings` (required): non-empty list of Finding IDs from the data below.',
             '- `reason` (required): non-empty string grounded in the evidence.',
-            '- `remaining_uncertainty`: list of strings; say honestly what one manifestation does not prove.',
-            '- `learning_decision`: one of ' . $values(LearningClassification::cases()) . '.',
+            '- `remaining_uncertainty`: list of strings; say honestly what the evidence does not prove.',
+            '- `learning_decision`: one of ' . $values(LearningClassification::cases()) . ', or omitted.',
             '- `pattern_key`: stable dot-separated lowercase segments, for example `testing.schema.single_ddl_source`.',
-            '- `validation_case`: `{"given":"...","when":"...","then":"..."}`.',
-            '- Allowed keys for `NO_DURABLE_LEARNING`: ' . $keys(self::NO_DURABLE_KEYS) . '.',
-            '- Allowed keys for every other action: ' . $keys(self::DURABLE_KEYS) . '.',
-            '- Never supply owner-assigned fields: ' . $keys(self::FORBIDDEN_KEYS) . '.',
+            '- `validation_case`: `{"given":"...","when":"...","then":"..."}` with three non-empty strings.',
+            '- Allowed keys for `action: NO_DURABLE_LEARNING`: ' . self::keyList(self::NO_DURABLE_KEYS) . '.',
+            '- Allowed keys for every other action: ' . self::keyList(self::DURABLE_KEYS) . '.',
+            '- Never supply owner-assigned fields: ' . self::keyList(self::FORBIDDEN_KEYS) . '.',
             '',
             'Conditional rules:',
             '',
-            '- Every `learning_decision` except `IGNORE` requires `pattern_key` and `validation_case`.',
-            '- `NO_DURABLE_LEARNING` action allows only ' . $values(self::noDurableDecisions()) . ' as `learning_decision`, plus optional `existing_guidance_id`.',
-            '- `IGNORE` and `NO_DURABLE_LEARNING` decisions require `action: NO_DURABLE_LEARNING`.',
-            '- Durable actions require `target_type` (one of ' . $values(GuidanceType::cases()) . '), non-empty `target` and non-empty `scope`. `old`, `new` and `boundary` are strings; `validation` is a list of commands.',
-            '- `UPDATE_SKILL` requires `target_type: skill`.',
-            '- `CREATE_SKILL` requires `action: ADD`, `target_type: skill` and `overlap_check` with non-empty `inspected`, numeric `max_overlap_percent` <= ' . self::CREATE_SKILL_MAX_OVERLAP_PERCENT . ' and a non-empty `decision`.',
-            '- `target_type: constraint` requires a `constraint` object; `target`, `scope`, `boundary` and `validation` may then be derived from it.',
-            '- A `scope` outside the source Findings\' scope needs the justification in `reason`.',
-            '',
-            'Example (UPDATE_SKILL):',
-            '',
-            '```json',
-            json_encode(self::updateSkillExample(['finding.YYYY-MM-DD.xxxxxx']), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
-            '```',
         ];
+        foreach (self::conditionalRules() as $rule) {
+            $lines[] = '- ' . $rule;
+        }
+
+        $example = self::exampleFor($findings);
+        if ($example !== null) {
+            $lines[] = '';
+            $lines[] = 'Example for this selection (replace every value written in capitals with the real content):';
+            $lines[] = '';
+            $lines[] = '```json';
+            $lines[] = json_encode($example, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            $lines[] = '```';
+        }
 
         return implode("\n", $lines);
     }
 
     /**
-     * Minimal valid UPDATE_SKILL result; tests prove it passes the validator.
+     * A valid result for the selection's single classification, or null when
+     * the selection is not ready for a consolidation result (unclassified,
+     * mixed, or owned by the LearningNote workflow).
      *
-     * @param list<string> $sourceFindings
+     * @param list<Finding> $findings
      *
-     * @return array<string, mixed>
+     * @return array<string, mixed>|null
      */
-    public static function updateSkillExample(array $sourceFindings): array
+    public static function exampleFor(array $findings): ?array
     {
-        return [
-            'action' => Action::ADD->value,
-            'source_findings' => $sourceFindings,
-            'reason' => 'Why the evidence supports this exact guidance change.',
-            'remaining_uncertainty' => ['What one measured manifestation does not prove.'],
-            'learning_decision' => LearningClassification::UPDATE_SKILL->value,
-            'pattern_key' => 'area.topic.rule',
-            'validation_case' => ['given' => '...', 'when' => '...', 'then' => '...'],
-            'target_type' => GuidanceType::SKILL->value,
-            'target' => 'existing-skill-name',
-            'scope' => ['path/from/the/finding'],
-            'old' => null,
-            'new' => 'The exact guidance text to add.',
-            'boundary' => 'Where the guidance does not apply.',
-            'validation' => ['command that proves the guidance'],
+        if ($findings === []) {
+            return null;
+        }
+        $classifications = [];
+        $scope = [];
+        foreach ($findings as $finding) {
+            if (!$finding->classification instanceof LearningClassification) {
+                return null;
+            }
+            $classifications[$finding->classification->value] = $finding->classification;
+            $scope = [...$scope, ...$finding->scope];
+        }
+        if (count($classifications) !== 1) {
+            return null;
+        }
+        $classification = reset($classifications);
+        $ids = array_map(static fn (Finding $finding): string => $finding->id, $findings);
+        $first = $findings[0];
+        $common = [
+            'source_findings' => $ids,
+            'reason' => 'REASON GROUNDED IN THE EVIDENCE BELOW.',
+            'remaining_uncertainty' => ['WHAT THE EVIDENCE DOES NOT PROVE.'],
+            'learning_decision' => $classification->value,
         ];
+        if ($classification !== LearningClassification::IGNORE) {
+            $common['pattern_key'] = $first->patternKey ?? 'area.topic.rule';
+            $common['validation_case'] = $first->validationCase instanceof ValidationCase
+                ? $first->validationCase->toArray()
+                : ['given' => 'PRECONDITION', 'when' => 'ACTION', 'then' => 'EXPECTATION'];
+        }
+
+        return match ($classification) {
+            LearningClassification::ADD_LEARNING_NOTE => null,
+            LearningClassification::IGNORE, LearningClassification::NO_DURABLE_LEARNING => ['action' => Action::NO_DURABLE_LEARNING->value, ...$common],
+            LearningClassification::UPDATE_SKILL, LearningClassification::CREATE_SKILL => [
+                'action' => Action::ADD->value,
+                ...$common,
+                'target_type' => GuidanceType::SKILL->value,
+                'target' => 'EXISTING-SKILL-NAME',
+                'scope' => array_values(array_unique($scope)),
+                'old' => null,
+                'new' => 'THE EXACT GUIDANCE TEXT TO ADD.',
+                'boundary' => 'WHERE THE GUIDANCE DOES NOT APPLY.',
+                'validation' => ['COMMAND THAT PROVES THE GUIDANCE'],
+                ...($classification === LearningClassification::CREATE_SKILL ? [
+                    'overlap_check' => [
+                        'inspected' => ['EXISTING-SKILL-NAME'],
+                        'max_overlap_percent' => 0,
+                        'decision' => 'WHY NO EXISTING SKILL OWNS THIS BEHAVIOR.',
+                    ],
+                ] : []),
+            ],
+        };
+    }
+
+    /**
+     * @param list<\BackedEnum> $cases
+     */
+    private static function enumValues(array $cases): string
+    {
+        return implode(', ', array_map(static fn (\BackedEnum $case): string => '`' . $case->value . '`', $cases));
+    }
+
+    /**
+     * @param list<string> $keys
+     */
+    private static function keyList(array $keys): string
+    {
+        return implode(', ', array_map(static fn (string $key): string => '`' . $key . '`', $keys));
     }
 }
