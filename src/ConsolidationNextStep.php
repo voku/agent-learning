@@ -149,7 +149,7 @@ final readonly class ConsolidationNextStep
                 self::RUN_TEMPLATES_ONLY,
                 'candidate_proposal',
                 'Author one result matching the schema with learning_decision ' . $classification->value . ' and target_type skill, then import it.' . $reclassify
-                    . ' If the evidence is an objectively detectable rule rather than skill guidance, stop and report it: prepare has no constraint authoring route yet (voku/agent-learning#235).',
+                    . ' If the evidence is an objectively detectable rule rather than skill guidance, author a constraint result instead (target_type constraint, no learning_decision; see the schema) and import it with the same command. Generating and activating the rule afterwards belongs to agent-hard-constraint-author.',
             ),
             LearningClassification::ADD_LEARNING_NOTE => new self(
                 self::KIND_AUTHOR_NOTE,
@@ -164,7 +164,7 @@ final readonly class ConsolidationNextStep
                 self::RUN_COMMANDS_THEN_TEMPLATES,
                 'learning_note',
                 'A LearningNote has its own prepare/publish owner. Do not import a consolidation result for it. Run note prepare first, author the candidate from its output, then publish.'
-                    . ($context->taskIdPattern === null ? '' : ' agent-learning-note does not accept --task-id-pattern yet (voku/agent-learning#236); Findings that only match a custom pattern fail there.'),
+                    . ($context->taskIdPattern === null ? '' : ' agent-learning-note does not accept --task-id-pattern yet (tracked in voku/agent-learning#236); Findings that only match a custom pattern fail there.'),
             ),
             LearningClassification::NO_DURABLE_LEARNING, LearningClassification::IGNORE => new self(
                 self::KIND_AUTHOR_PROPOSAL,
@@ -218,7 +218,7 @@ final readonly class ConsolidationNextStep
         }
         $templates = [];
         foreach ($this->commandTemplates as $template) {
-            $templates[] = 'Fill in, then run:';
+            $templates[] = 'Fill in, then run (shell-quote each value in this command line; the argv form in --format=json needs no quoting):';
             $templates[] = '';
             $templates[] = '    ' . $template['command'];
             $templates[] = '';
