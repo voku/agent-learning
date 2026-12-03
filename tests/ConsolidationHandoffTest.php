@@ -83,6 +83,8 @@ final class ConsolidationHandoffTest extends TestCase
         self::assertSame('author_consolidation_result', $next['next_action']['kind']);
         self::assertSame('agent-skill-promotion', $next['next_action']['required_skill']);
         self::assertSame('candidate_proposal', $next['next_action']['expected_artifact']);
+        self::assertStringContainsString('target_type skill', $next['next_action']['instruction']);
+        self::assertStringNotContainsString('or constraint', $next['next_action']['instruction']);
         self::assertTrue($next['next_action']['approval_required_for_activation']);
         self::assertStringContainsString('proposal-import', $next['next_action']['commands'][0]);
 
@@ -163,7 +165,7 @@ final class ConsolidationHandoffTest extends TestCase
     /**
      * @param list<string> $findingIds
      *
-     * @return array{status: string, input_path: string, guidance_context: array{status: string, count: int}, next_action: array{kind: string, required_skill: ?string, commands: list<string>, expected_artifact: string, approval_required_for_activation: bool, findings_by_classification: array<string, list<string>>}}
+     * @return array{status: string, input_path: string, guidance_context: array{status: string, count: int}, next_action: array{kind: string, required_skill: ?string, commands: list<string>, expected_artifact: string, approval_required_for_activation: bool, instruction: string, findings_by_classification: array<string, list<string>>}}
      */
     private function prepareJson(string $root, array $findingIds): array
     {
@@ -175,7 +177,7 @@ final class ConsolidationHandoffTest extends TestCase
         [$exitCode, $output] = $this->runCli($root, $arguments);
         self::assertSame(0, $exitCode, $output);
 
-        /** @var array{status: string, input_path: string, guidance_context: array{status: string, count: int}, next_action: array{kind: string, required_skill: ?string, commands: list<string>, expected_artifact: string, approval_required_for_activation: bool, findings_by_classification: array<string, list<string>>}} $decoded */
+        /** @var array{status: string, input_path: string, guidance_context: array{status: string, count: int}, next_action: array{kind: string, required_skill: ?string, commands: list<string>, expected_artifact: string, approval_required_for_activation: bool, instruction: string, findings_by_classification: array<string, list<string>>}} $decoded */
         $decoded = json_decode($output, true, 512, JSON_THROW_ON_ERROR);
 
         return $decoded;
