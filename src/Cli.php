@@ -677,7 +677,7 @@ final class Cli
         $input = new ConsolidationInput($selection, $findings, $activeGuidance, $rejectedGuidance, $relevantOutcomes);
 
         $prompt = $this->appendConsolidationAddendum(
-            (new ConsolidationPromptBuilder())->build($input, $root),
+            (new ConsolidationPromptBuilder())->build($input, $root, $this->stringOption($parsed['options'], 'task-id-pattern')),
             $root,
         );
         $output = $this->stringOption($parsed['options'], 'output') ?? $root . '/consolidation-input.md';
@@ -686,7 +686,7 @@ final class Cli
             throw new ValidationException($output, null, null, 'cannot write consolidation input');
         }
 
-        $nextStep = ConsolidationNextStep::fromFindings($findings, $root);
+        $nextStep = ConsolidationNextStep::fromFindings($findings, $root, $this->stringOption($parsed['options'], 'task-id-pattern'));
         if ($format === 'json') {
             $this->write(json_encode([
                 'status' => 'prepared',

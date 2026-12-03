@@ -20,6 +20,7 @@ final readonly class ConsolidationNextStep
     public const KIND_AUTHOR_PROPOSAL = 'author_consolidation_result';
     public const KIND_AUTHOR_NOTE = 'author_learning_note';
     public const KIND_NONE = 'none';
+    public const ROOT_PLACEHOLDER = '<learning-root>';
 
     /**
      * @param list<string>                $findingIds
@@ -40,7 +41,7 @@ final readonly class ConsolidationNextStep
     /**
      * @param list<Finding> $findings
      */
-    public static function fromFindings(array $findings, string $root = '<learning-root>'): self
+    public static function fromFindings(array $findings, string $root = self::ROOT_PLACEHOLDER, ?string $taskIdPattern = null): self
     {
         $ids = array_map(static fn (Finding $finding): string => $finding->id, $findings);
         $groups = [];
@@ -48,7 +49,9 @@ final readonly class ConsolidationNextStep
             $groups[$finding->classification instanceof LearningClassification ? $finding->classification->value : 'unclassified'][] = $finding->id;
         }
         ksort($groups);
-        $root = self::shellArgument($root);
+        $root = $root === self::ROOT_PLACEHOLDER ? $root : escapeshellarg($root);
+        // Findings were selected under this pattern; commands that re-read them must use it too.
+        $root .= $taskIdPattern === null ? '' : ' --task-id-pattern ' . escapeshellarg($taskIdPattern);
         $findingArgs = implode(' ', array_map(static fn (string $id): string => '--finding ' . self::shellArgument($id), $ids));
 
         if ($findings === []) {
@@ -74,8 +77,11 @@ final readonly class ConsolidationNextStep
 
         if (count($groups) > 1) {
             $commands = [];
-            foreach ($groups as $ids) {
-                $commands[] = 'vendor/bin/agent-learning prepare --root ' . $root . ' ' . implode(' ', array_map(static fn (string $id): string => '--finding ' . self::shellArgument($id), $ids));
+            foreach ($groups as $classificationValue => $groupIds) {
+                // A distinct output per group: the default path would let the second prepare overwrite the first.
+                $commands[] = 'vendor/bin/agent-learning prepare --root ' . $root
+                    . ' --output <consolidation-input.' . strtolower((string) $classificationValue) . '.md> '
+                    . implode(' ', array_map(static fn (string $id): string => '--finding ' . self::shellArgument($id), $groupIds));
             }
 
             return new self(
@@ -99,7 +105,7 @@ final readonly class ConsolidationNextStep
                 'agent-skill-promotion',
                 ['vendor/bin/agent-learning proposal-import --root ' . $root . ' --input <consolidation-result.json>'],
                 'candidate_proposal',
-                'Author one result matching the schema with learning_decision ' . $classification->value . ' (target_type skill, or constraint when the agent-hard-constraint-author route applies), then import it. The import returns a candidate Proposal ID; a named human approves it.',
+                'Author one result matching the schema with learning_decision ' . $classification->value . ' and target_type skill, then import it. If the evidence is an objectively detectable rule instead, stop: a constraint needs its own classification and the agent-hard-constraint-author route. The import returns a candidate Proposal ID; a named human approves it.',
             ),
             LearningClassification::ADD_LEARNING_NOTE => new self(
                 self::KIND_AUTHOR_NOTE,
@@ -168,6 +174,6 @@ final readonly class ConsolidationNextStep
 
     private static function shellArgument(string $value): string
     {
-        return preg_match('/^[A-Za-z0-9_.\/<>:-]+$/', $value) === 1 ? $value : escapeshellarg($value);
+        return preg_match('/^[A-Za-z0-9_.\/:-]+$/', $value) === 1 ? $value : escapeshellarg($value);
     }
 }

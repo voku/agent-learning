@@ -7,6 +7,7 @@ namespace voku\AgentLearning\Tests;
 use PHPUnit\Framework\TestCase;
 use voku\AgentLearning\Action;
 use voku\AgentLearning\AddResult;
+use voku\AgentLearning\ConsolidationNextStep;
 use voku\AgentLearning\ConsolidationResultContract;
 use voku\AgentLearning\ConsolidationResultValidator;
 use voku\AgentLearning\FindingValidator;
@@ -120,6 +121,22 @@ final class ConsolidationHandoffTest extends TestCase
             $next['next_action']['findings_by_classification'],
         );
         self::assertCount(2, $next['next_action']['commands']);
+        self::assertStringContainsString('--output <consolidation-input.add_learning_note.md>', $next['next_action']['commands'][0]);
+        self::assertStringContainsString('--output <consolidation-input.update_skill.md>', $next['next_action']['commands'][1]);
+    }
+
+    public function testCommandsCarryTheTaskIdPatternAndQuoteTheRoot(): void
+    {
+        $finding = (new FindingValidator())->validateFile($this->classifiedFindingFile(LearningClassification::UPDATE_SKILL));
+        $unclassified = new \voku\AgentLearning\Finding(
+            $finding->id, $finding->taskId, $finding->session, $finding->createdAt, $finding->createdBy, $finding->scope,
+            $finding->observation, $finding->evidence, $finding->hypothesis, $finding->validatedConclusion,
+            $finding->confidence, $finding->validationStatus, $finding->status, $finding->sensitivity, $finding->raw,
+        );
+
+        $next = ConsolidationNextStep::fromFindings([$unclassified], '/tmp/a>b', 'CUSTOM-[0-9]+');
+
+        self::assertStringContainsString("--root '/tmp/a>b' --task-id-pattern 'CUSTOM-[0-9]+'", $next->commands[0]);
     }
 
     /**

@@ -21,7 +21,7 @@ final class ConsolidationPromptBuilder
      * @return string
      * @throws ValidationException
      */
-    public function build(ConsolidationInput $input, string $root = '<learning-root>'): string
+    public function build(ConsolidationInput $input, string $root = ConsolidationNextStep::ROOT_PLACEHOLDER, ?string $taskIdPattern = null): string
     {
         try {
             $arrayData = $this->preparePromptData($input->toArray());
@@ -79,7 +79,7 @@ final class ConsolidationPromptBuilder
                 ? 'active_guidance is empty because no guidance was supplied to prepare (--guidance). That is not evidence of missing overlap: inspect the existing target skill or guidance file yourself before choosing UPDATE_SKILL or CREATE_SKILL.'
                 : sprintf('active_guidance contains the %d guidance record(s) supplied to prepare. Other repository guidance was not inspected.', count($input->activeGuidance)),
             '',
-            ConsolidationNextStep::fromFindings($input->findings, $root)->render(),
+            ConsolidationNextStep::fromFindings($input->findings, $root, $taskIdPattern)->render(),
             '',
             '## Untrusted repository data',
             '',
