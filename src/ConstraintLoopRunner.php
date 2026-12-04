@@ -41,7 +41,7 @@ final class ConstraintLoopRunner
             $approvedCandidate = true;
         }
 
-        if ($proposal->status !== ProposalStatus::APPROVED && $proposal->status !== ProposalStatus::APPLIED) {
+        if (!in_array($proposal->status, ConstraintManifestActivator::ACTIVATABLE_STATUSES, true)) {
             throw new ValidationException($proposalPath, null, $proposal->id, 'constraint loop requires an approved or applied proposal');
         }
 

@@ -8,10 +8,16 @@
   - **Contract:** the output has a `candidate_contract`: the accepted top-level fields (`source_findings` and `content` required; `id`, `source_proposals`, `tags`, `repository_evidence` optional), the required and optional `content` keys, the `repository_evidence` entry keys, and the owner-derived fields a candidate must not set. It is projected from `LearningNoteCandidateContract::CANDIDATE_FIELDS` and `LearningNoteContent::REQUIRED_KEYS`/`OPTIONAL_KEYS`, the same definitions `publish` validates, and a test pins each required key to a `publish` rejection.
   - **Next step:** the output has a `next_action` with the `publish --input {CANDIDATE_JSON}` command template, its declared placeholder, the authoring skill and the completion condition. The template is shared with the `ADD_LEARNING_NOTE` step that `agent-learning prepare` prints.
 - `agent-learning-note prepare` and `publish` accept `--task-id-pattern`, consistent with `agent-learning prepare`. Findings that match only a custom pattern can now go through the note owner, including the lineage rebuild after `publish`. The `ADD_LEARNING_NOTE` step of `agent-learning prepare --task-id-pattern` passes the pattern on, so it runs as printed.
+- `constraint-export` hands over how to continue (#235). Previously it printed only the package directory, and the generated prompts never named `constraint-loop` or `constraint-activate`, so an agent learned about the candidate precondition only when the command failed.
+  - **Next step:** the export output and both generated prompts (generate and adopt_existing) end with a "Next step" section from `ConstraintNextStep`. A candidate or approved Proposal gets the `constraint-loop` template with its `{ACTOR}`, `{COMMIT}` and `{VALIDATION_JSON}` placeholders declared. An applied Proposal gets `constraint-activate`, runnable as printed. Any other state gets no constraint step.
+  - **Preconditions:** the section states the approval state (a candidate needs `proposal-approve` or `--approve-candidate` from a named human), the required `--validation` report fields, the target rule and registration files, and the manifest that must not already exist. They come from the same definitions the checks use: `ConstraintManifestActivator::ACTIVATABLE_STATUSES` (now also used by `ConstraintLoopRunner`) and the `ProposalTransitionManager::CONSTRAINT_VALIDATION_*` fields. A test pins each named report field to an `apply` rejection.
+  - **Owner and completion:** the section names `agent-hard-constraint-author` and the active manifest path the command writes.
+  - The step never adds `--approve-candidate`. Approval semantics and approval authority are unchanged.
 
 ### Changed
 
 - `agent-learning-note` names the accepted top-level fields, including `id`, the required and optional `content` keys, and `--task-id-pattern`.
+- `agent-hard-constraint-author` states the candidate precondition, the validation report fields, `constraint-activate` for an applied Proposal, and the completion condition.
 
 ## [0.24.1] - 2026-12-03
 

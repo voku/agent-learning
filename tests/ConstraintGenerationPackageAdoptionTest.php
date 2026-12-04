@@ -55,7 +55,8 @@ final class ConstraintGenerationPackageAdoptionTest extends TestCase
         self::assertStringContainsString('# Constraint Adoption Prompt', $prompt);
         self::assertStringContainsString('Do not generate a duplicate rule or synthetic PHP fixtures.', $prompt);
         self::assertStringContainsString('historical bad/good states', $prompt);
-        self::assertStringContainsString('existing constraint activation path', $prompt);
+        self::assertStringContainsString('record the reviewed lineage manifest with the command under "Next step"', $prompt);
+        self::assertStringContainsString('agent-learning constraint-loop', $prompt);
         self::assertStringNotContainsString('Generate a repository-local', $prompt);
         self::assertStringNotContainsString('valid, invalid, boundary, and false-positive fixtures', $prompt);
     }

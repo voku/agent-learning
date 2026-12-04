@@ -6,6 +6,9 @@ namespace voku\AgentLearning;
 
 final class ConstraintManifestActivator
 {
+    /** Proposal states activation accepts. */
+    public const array ACTIVATABLE_STATUSES = [ProposalStatus::APPROVED, ProposalStatus::APPLIED];
+
     /**
      * @param array<string, Finding> $findingsById
      */
@@ -23,7 +26,7 @@ final class ConstraintManifestActivator
             throw new ValidationException($proposalPath, null, $proposal->id, 'constraint activation requires a constraint proposal');
         }
 
-        if ($proposal->status !== ProposalStatus::APPROVED && $proposal->status !== ProposalStatus::APPLIED) {
+        if (!in_array($proposal->status, self::ACTIVATABLE_STATUSES, true)) {
             throw new ValidationException($proposalPath, null, $proposal->id, 'constraint activation requires an approved or applied proposal');
         }
 
@@ -41,7 +44,7 @@ final class ConstraintManifestActivator
             if (preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/', $proposal->constraint->ruleId) !== 1 || str_contains($proposal->constraint->ruleId, '..')) {
                 throw new ValidationException($proposalPath, null, $proposal->id, 'constraint rule_id may only contain letters, digits, dots, underscores and hyphens');
             }
-            $manifestPath = $paths->activeConstraintsDirectory($root, $activeConstraintsDir) . '/constraint.' . $proposal->constraint->ruleId . '.json';
+            $manifestPath = self::defaultManifestPath($root, $proposal->constraint->ruleId, $activeConstraintsDir);
         }
 
         if (is_file($manifestPath) && !$overwrite) {
@@ -70,6 +73,12 @@ final class ConstraintManifestActivator
         }
 
         return $manifestPath;
+    }
+
+    /** Where activation writes the manifest when no output path is given. */
+    public static function defaultManifestPath(string $root, string $ruleId, ?string $activeConstraintsDir = null): string
+    {
+        return (new LearningProjectPaths())->activeConstraintsDirectory($root, $activeConstraintsDir) . '/constraint.' . $ruleId . '.json';
     }
 
     private function assertProjectFileExists(

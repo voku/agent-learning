@@ -36,8 +36,14 @@ final class ConstraintGenerationPackageExporter
     /**
      * @param array<string, Finding> $findingsById
      */
-    public function export(string $root, string $proposalPath, string $outputDir, array $findingsById, ?string $projectRoot = null): void
-    {
+    public function export(
+        string $root,
+        string $proposalPath,
+        string $outputDir,
+        array $findingsById,
+        ?string $projectRoot = null,
+        ?string $taskIdPattern = null,
+    ): ConstraintNextStep {
         $proposal = (new ProposalValidator())->validateFile($proposalPath, $findingsById);
         if ($proposal->targetType !== GuidanceType::CONSTRAINT->value || $proposal->constraint === null) {
             throw new ValidationException($proposalPath, null, $proposal->id, 'generation package export requires a constraint proposal');
@@ -90,10 +96,13 @@ final class ConstraintGenerationPackageExporter
             'commands' => $proposal->constraint->validationCommands,
             'expected_fixtures' => $adoptExisting ? [] : ['valid.php', 'invalid.php', 'boundary.php', 'false-positive.php'],
         ]);
+        $nextStep = ConstraintNextStep::fromProposal($proposal, $root, $outputDir, $taskIdPattern, $projectRoot);
         $this->writeText(
             $outputDir . '/generation-prompt.md',
-            $adoptExisting ? $this->buildAdoptionPrompt($proposal) : $this->buildGenerationPrompt($proposal),
+            ($adoptExisting ? $this->buildAdoptionPrompt($proposal) : $this->buildGenerationPrompt($proposal)) . "\n" . $nextStep->render(),
         );
+
+        return $nextStep;
     }
 
     private function canAdoptExistingConstraint(string $projectRoot, ConstraintSpecification $constraint): bool
@@ -193,7 +202,7 @@ final class ConstraintGenerationPackageExporter
             . "Existing target path: `%s`\n\n"
             . "Existing registration files:\n%s\n\n"
             . "Do not generate a duplicate rule or synthetic PHP fixtures. Validate the existing enforcement against the approved constraint semantics and historical bad/good states using:\n%s\n\n"
-            . "If that validation passes, use the existing constraint activation path to record the reviewed lineage manifest. Do not activate the constraint without human approval.\n",
+            . "If that validation passes, record the reviewed lineage manifest with the command under \"Next step\". Do not activate the constraint without human approval.\n",
             $constraint->engine->value,
             $constraint->ruleId,
             $constraint->targetRulePath,

@@ -812,14 +812,15 @@ final class Cli
                 $this->stringOption($parsed['options'], 'constraint-generation-dir'),
             ) . '/' . $proposal->id;
         }
-        (new ConstraintGenerationPackageExporter())->export(
+        $nextStep = (new ConstraintGenerationPackageExporter())->export(
             $root,
             $proposalPath,
             $outputDir,
             $findingsById,
             $this->stringOption($parsed['options'], 'project-root'),
+            $this->stringOption($parsed['options'], 'task-id-pattern'),
         );
-        $this->write('Exported constraint generation package: ' . $outputDir . "\n");
+        $this->write('Exported constraint generation package: ' . $outputDir . "\n\n" . $nextStep->render());
 
         return 0;
     }
@@ -1495,7 +1496,7 @@ final class Cli
             . "  prepare              Build consolidation input for selected validated findings and print the owner-backed next step.\n"
             . "  proposal-validate    Validate one proposal against known findings.\n"
             . "  proposal-import      Import a consolidation result file as a candidate proposal.\n"
-            . "  constraint-export    Export generation package files for a constraint proposal.\n"
+            . "  constraint-export    Export generation package files for a constraint proposal and print the owner-backed next step.\n"
             . "  constraint-activate  Write an active constraint manifest from an approved/applied proposal.\n"
             . "  constraint-loop      Export, apply, and activate a generated constraint proposal.\n"
             . "  guidance-evaluate    Project recall usage events and create reviewable candidate proposals.\n"
