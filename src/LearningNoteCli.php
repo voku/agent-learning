@@ -9,9 +9,6 @@ use Throwable;
 
 final readonly class LearningNoteCli
 {
-    /** Public authoring input of `publish`; everything else is owner-derived. */
-    private const array CANDIDATE_FIELDS = ['id', 'source_findings', 'source_proposals', 'tags', 'repository_evidence', 'content'];
-
     public function __construct(
         private PathResolver $pathResolver = new PathResolver(),
         private LearningNoteService $service = new LearningNoteService(),
@@ -54,8 +51,14 @@ final readonly class LearningNoteCli
         if ($findingIds === []) {
             throw new InvalidArgumentException('prepare requires at least one --finding ID');
         }
-        $result = $this->service->prepare($root, $findingIds, $this->single($options, 'project-root'));
-        $this->writeJson($result->toArray());
+        $taskIdPattern = $this->single($options, 'task-id-pattern');
+        $projectRoot = $this->single($options, 'project-root');
+        $result = $this->service($taskIdPattern)->prepare($root, $findingIds, $projectRoot);
+        $this->writeJson([
+            ...$result->toArray(),
+            'candidate_contract' => LearningNoteCandidateContract::toArray(),
+            'next_action' => LearningNoteCandidateContract::nextAction($root, $taskIdPattern, $projectRoot),
+        ]);
 
         return 0;
     }
@@ -82,7 +85,7 @@ final readonly class LearningNoteCli
         }
         /** @var array<string, mixed> $decoded */
         $draft = $this->draft($decoded, $input);
-        $projection = $this->service->publish($root, $draft, $this->single($options, 'project-root'));
+        $projection = $this->service($this->single($options, 'task-id-pattern'))->publish($root, $draft, $this->single($options, 'project-root'));
         $this->writeJson($projection->toArray());
 
         return 0;
@@ -181,8 +184,8 @@ final readonly class LearningNoteCli
     private function help(): int
     {
         fwrite(STDOUT, "Usage: agent-learning-note <prepare|publish|status|review|reanchor|retire> [options]\n\n");
-        fwrite(STDOUT, "  prepare --root PATH --finding ID [--finding ID] [--project-root PATH]\n");
-        fwrite(STDOUT, "  publish --root PATH --input candidate.json [--project-root PATH]\n");
+        fwrite(STDOUT, "  prepare --root PATH --finding ID [--finding ID] [--task-id-pattern REGEX] [--project-root PATH]\n");
+        fwrite(STDOUT, "  publish --root PATH --input candidate.json [--task-id-pattern REGEX] [--project-root PATH]\n");
         fwrite(STDOUT, "  status --root PATH [--project-root PATH]\n");
         fwrite(STDOUT, "  review --root PATH LEARNING_NOTE_ID [--project-root PATH]\n");
         fwrite(STDOUT, "  reanchor --root PATH LEARNING_NOTE_ID --from PATH --to PATH [--project-root PATH]\n");
@@ -191,12 +194,18 @@ final readonly class LearningNoteCli
         return 0;
     }
 
+    /** Findings are read under the same task-ID pattern as `agent-learning prepare --task-id-pattern`. */
+    private function service(?string $taskIdPattern): LearningNoteService
+    {
+        return $taskIdPattern === null ? $this->service : $this->service->withTaskIdPattern($taskIdPattern);
+    }
+
     /**
      * @param array<string, mixed> $record
      */
     private function draft(array $record, string $file): LearningNoteDraft
     {
-        $unknown = array_values(array_diff(array_keys($record), self::CANDIDATE_FIELDS));
+        $unknown = array_values(array_diff(array_keys($record), LearningNoteCandidateContract::CANDIDATE_FIELDS));
         if ($unknown !== []) {
             sort($unknown, SORT_STRING);
             throw new ValidationException(

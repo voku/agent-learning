@@ -20,6 +20,25 @@ final readonly class LearningNoteService
     }
 
     /**
+     * The same service validating Findings against $taskIdPattern instead of the
+     * default pattern, including the lineage rebuild after a write.
+     */
+    public function withTaskIdPattern(string $taskIdPattern): self
+    {
+        $findingRepository = new FindingRepository(new FindingValidator(taskIdPattern: $taskIdPattern));
+        $reader = new self($findingRepository, $this->proposalRepository, $this->noteRepository, $this->idGenerator, $this->redactionGuard);
+
+        return new self(
+            $findingRepository,
+            $this->proposalRepository,
+            $this->noteRepository,
+            $this->idGenerator,
+            $this->redactionGuard,
+            $this->lineageService ?? new LearningLineageService(noteService: $reader, noteRepository: $this->noteRepository, taskIdPattern: $taskIdPattern),
+        );
+    }
+
+    /**
      * Whether one Finding could source a LearningNote right now.
      *
      * Read-only: this is the same rule `prepare()` enforces, evaluated without
