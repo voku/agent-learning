@@ -21,7 +21,7 @@ vendor/bin/agent-learning constraint-export \
   --proposal proposal.2026-06-15.001
 ```
 
-   The export prints the next step and appends it to `generation-prompt.md`: the command, its preconditions and the manifest it produces.
+   The export prints the next step and appends it to the exported generation prompt: the command, its preconditions and the manifest it produces.
 
 4. Inspect the mode in specification.json and the exported examples.json:
    - `generate`: inspect the exported examples.json before coding. Use the examples as structural precedent (rule/fixer interface, error identifiers, configuration), semantic-neighbor precedent (similar AST nodes, token traversal, type checks), and validation precedent (fixture structure). Implement the rule in the consuming project, not in this package, unless the rule is package-generic. Include valid, invalid, boundary, and false-positive fixtures where the engine supports fixtures, then register the rule in the consuming project's analyzer configuration.
