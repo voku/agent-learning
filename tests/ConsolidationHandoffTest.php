@@ -230,6 +230,16 @@ final class ConsolidationHandoffTest extends TestCase
         self::assertStringContainsString('agent-learning-note publish', (string) file_get_contents($notePrompt));
         self::assertStringNotContainsString('## Required result schema', (string) file_get_contents($notePrompt));
 
+        // The note group's owner commands carry the pattern too, so they run as printed (#236).
+        [$exitCode, $output] = $this->shell($next['commands'][0]['command'] . ' --format json');
+        self::assertSame(0, $exitCode, $output);
+        /** @var array{next_action: array{commands: list<array{command: string}>, command_templates: list<array{argv: list<string>}>}} $noteStep */
+        $noteStep = json_decode($output, true, 512, JSON_THROW_ON_ERROR);
+        self::assertContains('--task-id-pattern', $noteStep['next_action']['command_templates'][0]['argv']);
+        [$exitCode, $output] = $this->shell($noteStep['next_action']['commands'][0]['command']);
+        self::assertSame(0, $exitCode, $output);
+        self::assertStringContainsString('"candidate_contract"', $output);
+
         // The skill group's import must accept Findings that only match the custom pattern.
         [$exitCode, $output] = $this->shell(end($next['commands'])['command'] . ' --format json');
         self::assertSame(0, $exitCode, $output);

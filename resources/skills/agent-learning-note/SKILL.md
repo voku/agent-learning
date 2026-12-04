@@ -34,10 +34,13 @@ Start from explicit validated Finding IDs. Never infer source Findings from chat
 vendor/bin/agent-learning-note prepare \
   --root <learning-root> \
   --finding <finding-id> \
-  [--finding <finding-id> ...]
+  [--finding <finding-id> ...] \
+  [--task-id-pattern <regex>]
 ```
 
-Treat the JSON result as the bounded authoring input. It owns:
+Pass `--task-id-pattern` to `prepare` and `publish` when the Findings were selected with `agent-learning prepare --task-id-pattern`.
+
+Treat the JSON result as the bounded authoring input. Its `candidate_contract` lists the accepted candidate fields and the required and optional `content` keys; its `next_action` is the `publish` command template and its completion condition. It owns:
 
 - source Finding validity and lifecycle;
 - one stable `pattern_key`;
@@ -169,7 +172,11 @@ Write a temporary authoring candidate outside Learning-private `notes/**`. The c
 }
 ```
 
-Do not set lifecycle status, timestamps, `pattern_key`, validation case, or private storage paths in the candidate. The owner derives those from validated state.
+Accepted top-level fields: `source_findings` and `content` (required); `id`, `source_proposals`, `tags`, `repository_evidence` (optional). Omit `id` to let the owner assign one; when `existing_note` is set, an `id` must equal that note's ID.
+
+Required `content` keys (non-empty strings): `title`, `context`, `guidance`, `why_it_works`, `when_to_apply`, `when_not_to_apply`, `verification`. Optional: `symptoms`, `root_cause` (strings), `failed_approaches`, `examples` (lists of strings).
+
+Do not set lifecycle status, timestamps, `pattern_key`, validation case, scope, or private storage paths in the candidate. The owner derives those from validated state, and `publish` rejects any field it does not accept.
 
 When updating a same-pattern note, pass only the new explicit source Findings and any additional supported metadata/content. The owner preserves and accumulates prior lineage.
 
@@ -178,6 +185,7 @@ When updating a same-pattern note, pass only the new explicit source Findings an
 ```bash
 vendor/bin/agent-learning-note publish \
   --root <learning-root> \
+  [--task-id-pattern <regex>] \
   --input <candidate.json>
 ```
 

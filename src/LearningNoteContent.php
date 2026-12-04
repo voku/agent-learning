@@ -6,6 +6,12 @@ namespace voku\AgentLearning;
 
 final readonly class LearningNoteContent
 {
+    /** Keys fromArray() rejects when missing or empty. */
+    public const array REQUIRED_KEYS = ['title', 'context', 'guidance', 'why_it_works', 'when_to_apply', 'when_not_to_apply', 'verification'];
+
+    /** Keys fromArray() reads when present; `failed_approaches` and `examples` are string lists. */
+    public const array OPTIONAL_KEYS = ['symptoms', 'failed_approaches', 'root_cause', 'examples'];
+
     /**
      * @param list<string> $failedApproaches
      * @param list<string> $examples

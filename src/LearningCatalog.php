@@ -26,6 +26,8 @@ final readonly class LearningCatalog
         private ?LearningRepositoryValidationResult $snapshot = null,
         /** @var array<string, true>|null finding ids cited by active LearningNotes at the snapshot's moment */
         private ?array $snapshotPrecedentFindingIds = null,
+        /** Task-ID pattern Findings are validated against; null is FindingValidator's default. */
+        private ?string $taskIdPattern = null,
     ) {
     }
 
@@ -43,7 +45,7 @@ final readonly class LearningCatalog
      */
     public function snapshot(): self
     {
-        return new self($this->root, $this->validator, $this->usageProjector, $this->state(), $this->currentPrecedentFindingIds());
+        return new self($this->root, $this->validator, $this->usageProjector, $this->state(), $this->currentPrecedentFindingIds(), $this->taskIdPattern);
     }
 
     public function overview(): LearningOverview
@@ -308,7 +310,7 @@ final readonly class LearningCatalog
 
     private function state(): LearningRepositoryValidationResult
     {
-        return $this->snapshot ?? $this->validator->validate($this->root);
+        return $this->snapshot ?? $this->validator->validate($this->root, $this->taskIdPattern);
     }
 
     /** @param array<string, Proposal> $proposalsById */
