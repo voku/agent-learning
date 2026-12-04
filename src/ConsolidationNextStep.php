@@ -156,15 +156,11 @@ final readonly class ConsolidationNextStep
                 $ids,
                 $byClassification,
                 'agent-learning-note',
-                [self::command([self::NOTE_BINARY, 'prepare', ...$rootArgs, ...array_merge(...array_map(static fn (string $id): array => ['--finding', $id], $ids))])],
-                [self::template(
-                    [self::NOTE_BINARY, 'publish', ...$rootArgs, '--input', '{CANDIDATE_JSON}'],
-                    ['CANDIDATE_JSON' => 'Path of the LearningNote candidate you authored from the note prepare output.'],
-                )],
+                [self::command([self::NOTE_BINARY, 'prepare', ...$rootArgs, ...$patternArgs, ...array_merge(...array_map(static fn (string $id): array => ['--finding', $id], $ids))])],
+                [self::notePublishTemplate($context->root, $context->taskIdPattern)],
                 self::RUN_COMMANDS_THEN_TEMPLATES,
                 'learning_note',
-                'A LearningNote has its own prepare/publish owner. Do not import a consolidation result for it. Run note prepare first, author the candidate from its output, then publish.'
-                    . ($context->taskIdPattern === null ? '' : ' agent-learning-note does not accept --task-id-pattern yet (tracked in voku/agent-learning#236); Findings that only match a custom pattern fail there.'),
+                'A LearningNote has its own prepare/publish owner. Do not import a consolidation result for it. Run note prepare first, author the candidate from its output, then publish.',
             ),
             LearningClassification::NO_DURABLE_LEARNING, LearningClassification::IGNORE => new self(
                 self::KIND_AUTHOR_PROPOSAL,
@@ -239,6 +235,27 @@ final readonly class ConsolidationNextStep
         };
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * The `agent-learning-note publish` call, shared by this step and the note owner's own prepare output.
+     *
+     * @return array{command: string, argv: list<string>, placeholders: array<string, string>}
+     */
+    public static function notePublishTemplate(string $root, ?string $taskIdPattern, ?string $projectRoot = null): array
+    {
+        $argv = [self::NOTE_BINARY, 'publish', '--root', $root];
+        if ($taskIdPattern !== null) {
+            $argv = [...$argv, '--task-id-pattern', $taskIdPattern];
+        }
+        if ($projectRoot !== null) {
+            $argv = [...$argv, '--project-root', $projectRoot];
+        }
+
+        return self::template(
+            [...$argv, '--input', '{CANDIDATE_JSON}'],
+            ['CANDIDATE_JSON' => 'Path of the LearningNote candidate JSON you authored from the candidate_contract in the agent-learning-note prepare output, outside the Learning-private notes/ directory.'],
+        );
     }
 
     /**

@@ -36,6 +36,8 @@ final readonly class LearningLineageService
         private LearningLineageProjector $projector = new LearningLineageProjector(),
         private LearningNoteService $noteService = new LearningNoteService(),
         private LearningNoteRepository $noteRepository = new LearningNoteRepository(),
+        /** Task-ID pattern the rebuild validates Findings against; null is FindingValidator's default. */
+        private ?string $taskIdPattern = null,
     ) {
     }
 
@@ -43,7 +45,7 @@ final readonly class LearningLineageService
     {
         $root = $this->normalizedRoot($root);
         $revisionBefore = $this->sourceRevision($root);
-        $catalog = new LearningCatalog($root);
+        $catalog = new LearningCatalog($root, taskIdPattern: $this->taskIdPattern);
         $notes = is_dir($root . '/notes/' . LearningNoteStatus::ACTIVE->value)
             ? $this->noteService->activeProjections($root, $projectRoot)
             : [];

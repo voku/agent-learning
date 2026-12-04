@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace voku\AgentLearning\Tests;
 
 use PHPUnit\Framework\TestCase;
+use voku\AgentLearning\LearningNoteCandidateContract;
+use voku\AgentLearning\LearningNoteContent;
+use voku\AgentLearning\ValidationException;
 
 final class LearningNoteCliTest extends TestCase
 {
@@ -124,9 +127,118 @@ final class LearningNoteCliTest extends TestCase
     }
 
     /**
+     * prepare hands over the candidate contract and the publish step, so a host
+     * that did not load the skill can author a candidate without guessing
+     * (voku/agent-learning#236).
+     */
+    public function testPrepareHandsOverTheCandidateContractAndThePublishStep(): void
+    {
+        ['base' => $base, 'root' => $root] = $this->seedLearningRoot();
+
+        $prepare = $this->executeCli($root, ['prepare', '--finding', 'finding.2026-08-31.001']);
+        self::assertSame(0, $prepare['exit_code'], $prepare['output']);
+        $prepared = json_decode($prepare['output'], true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertSame(LearningNoteCandidateContract::toArray(), $prepared['candidate_contract']);
+        self::assertSame('publish_learning_note', $prepared['next_action']['kind']);
+        self::assertSame('agent-learning-note', $prepared['next_action']['required_skill']);
+        self::assertSame('learning_note', $prepared['next_action']['expected_artifact']);
+        self::assertStringContainsString('LearningNote', $prepared['next_action']['complete_when']);
+        $template = $prepared['next_action']['command_templates'][0];
+        self::assertSame(['vendor/bin/agent-learning-note', 'publish', '--root', $root, '--input', '{CANDIDATE_JSON}'], $template['argv']);
+        self::assertSame(['CANDIDATE_JSON'], array_keys($template['placeholders']));
+
+        // A candidate built from the handed-over contract alone publishes through the printed argv.
+        $candidate = ['source_findings' => ['finding.2026-08-31.001'], 'content' => []];
+        foreach ($prepared['candidate_contract']['content']['required'] as $key) {
+            $candidate['content'][$key] = 'Value for ' . $key . '.';
+        }
+        $input = $base . '/candidate.json';
+        file_put_contents($input, json_encode($candidate, JSON_THROW_ON_ERROR));
+        $argv = array_map(static fn (string $argument): string => $argument === '{CANDIDATE_JSON}' ? $input : $argument, $template['argv']);
+        $publish = $this->executeCli($root, array_slice($argv, 1), withRoot: false);
+        self::assertSame(0, $publish['exit_code'], $publish['output']);
+        self::assertStringStartsWith('learning-note.', json_decode($publish['output'], true, 512, JSON_THROW_ON_ERROR)['id']);
+    }
+
+    /** The contract prepare hands over is the one publish enforces. */
+    public function testCandidateContractIsPinnedToWhatPublishValidates(): void
+    {
+        $contract = LearningNoteCandidateContract::toArray();
+        $fields = [...$contract['fields']['required'], ...$contract['fields']['optional']];
+        sort($fields);
+        $accepted = LearningNoteCandidateContract::CANDIDATE_FIELDS;
+        sort($accepted);
+        self::assertSame($accepted, $fields);
+        self::assertContains('id', $contract['fields']['optional']);
+        self::assertSame([], array_intersect(LearningNoteCandidateContract::OWNER_DERIVED, LearningNoteCandidateContract::CANDIDATE_FIELDS));
+
+        $content = [];
+        foreach (LearningNoteContent::REQUIRED_KEYS as $key) {
+            $content[$key] = 'text';
+        }
+        $full = [...$content, 'symptoms' => 's', 'failed_approaches' => ['f'], 'root_cause' => 'r', 'examples' => ['e']];
+        self::assertSame(
+            [...LearningNoteContent::REQUIRED_KEYS, ...LearningNoteContent::OPTIONAL_KEYS],
+            array_keys(LearningNoteContent::fromArray($full, 'candidate.json')->toArray()),
+        );
+        LearningNoteContent::fromArray($content, 'candidate.json');
+
+        foreach (LearningNoteContent::REQUIRED_KEYS as $key) {
+            $missing = $content;
+            unset($missing[$key]);
+            try {
+                LearningNoteContent::fromArray($missing, 'candidate.json');
+                self::fail('content.' . $key . ' is listed as required but publish accepts a candidate without it');
+            } catch (ValidationException $exception) {
+                self::assertStringContainsString('content.' . $key . ' ', $exception->getMessage());
+            }
+        }
+
+        ['base' => $base, 'root' => $root] = $this->seedLearningRoot();
+        foreach (LearningNoteCandidateContract::REQUIRED_FIELDS as $field) {
+            $candidate = ['source_findings' => ['finding.2026-08-31.001'], 'content' => $content];
+            unset($candidate[$field]);
+            $input = $base . '/without-' . $field . '.json';
+            file_put_contents($input, json_encode($candidate, JSON_THROW_ON_ERROR));
+            $publish = $this->executeCli($root, ['publish', '--input', $input]);
+            self::assertNotSame(0, $publish['exit_code'], $field . ' is listed as required but publish accepted a candidate without it');
+            self::assertStringContainsString($field, $publish['output']);
+        }
+    }
+
+    /**
+     * Findings selected by `agent-learning prepare --task-id-pattern` can be
+     * prepared and published by the note owner under the same pattern.
+     */
+    public function testPrepareAndPublishAcceptTheTaskIdPattern(): void
+    {
+        ['base' => $base, 'root' => $root] = $this->seedLearningRoot('custom:54');
+        $pattern = '/^custom:\d+$/';
+
+        $default = $this->executeCli($root, ['prepare', '--finding', 'finding.2026-08-31.001']);
+        self::assertNotSame(0, $default['exit_code'], $default['output']);
+
+        $prepare = $this->executeCli($root, ['prepare', '--finding', 'finding.2026-08-31.001', '--task-id-pattern', $pattern]);
+        self::assertSame(0, $prepare['exit_code'], $prepare['output']);
+        $prepared = json_decode($prepare['output'], true, 512, JSON_THROW_ON_ERROR);
+        $argv = $prepared['next_action']['command_templates'][0]['argv'];
+        self::assertSame(['--task-id-pattern', $pattern], array_slice($argv, 4, 2));
+
+        $input = $base . '/candidate.json';
+        file_put_contents($input, json_encode([
+            'source_findings' => ['finding.2026-08-31.001'],
+            'content' => array_fill_keys(LearningNoteContent::REQUIRED_KEYS, 'text'),
+        ], JSON_THROW_ON_ERROR));
+        $argv = array_map(static fn (string $argument): string => $argument === '{CANDIDATE_JSON}' ? $input : $argument, $argv);
+        $publish = $this->executeCli($root, array_values(array_slice($argv, 1)), withRoot: false);
+        self::assertSame(0, $publish['exit_code'], $publish['output']);
+    }
+
+    /**
      * @return array{base: string, root: string, projectRoot: string}
      */
-    private function seedLearningRoot(): array
+    private function seedLearningRoot(string $taskId = 'TEST-54'): array
     {
         $base = sys_get_temp_dir() . '/learning-note-cli-' . bin2hex(random_bytes(6));
         $root = $base . '/learning';
@@ -142,7 +254,7 @@ final class LearningNoteCliTest extends TestCase
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
         file_put_contents($root . '/findings/validated/finding.2026-08-31.001.json', json_encode([
             'id' => 'finding.2026-08-31.001',
-            'task_id' => 'TEST-54',
+            'task_id' => $taskId,
             'session' => 'session_TEST-54',
             'created_at' => '2026-08-31T20:00:00+00:00',
             'created_by' => 'test',
@@ -171,7 +283,7 @@ final class LearningNoteCliTest extends TestCase
      * @param list<string> $arguments
      * @return array{exit_code: int, output: string}
      */
-    private function executeCli(string $root, array $arguments): array
+    private function executeCli(string $root, array $arguments, bool $withRoot = true): array
     {
         $parts = [
             escapeshellarg(PHP_BINARY),
@@ -180,8 +292,10 @@ final class LearningNoteCliTest extends TestCase
         foreach ($arguments as $argument) {
             $parts[] = escapeshellarg($argument);
         }
-        $parts[] = '--root';
-        $parts[] = escapeshellarg($root);
+        if ($withRoot) {
+            $parts[] = '--root';
+            $parts[] = escapeshellarg($root);
+        }
         $parts[] = '2>&1';
 
         exec(implode(' ', $parts), $output, $exitCode);
