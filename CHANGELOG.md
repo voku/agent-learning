@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-04
+
 ### Added
 
 - `agent-learning-note prepare` hands over how to continue (#236). Previously its output named neither `publish` nor the candidate shape, and the required/optional `content` split existed only in `LearningNoteContent`.
