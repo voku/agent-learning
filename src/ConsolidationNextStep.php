@@ -267,7 +267,7 @@ final readonly class ConsolidationNextStep
      *
      * @return array{command: string, argv: list<string>}
      */
-    private static function command(array $argv): array
+    public static function command(array $argv): array
     {
         return ['command' => self::shellLine($argv), 'argv' => $argv];
     }
@@ -278,7 +278,7 @@ final readonly class ConsolidationNextStep
      *
      * @return array{command: string, argv: list<string>, placeholders: array<string, string>}
      */
-    private static function template(array $argv, array $placeholders): array
+    public static function template(array $argv, array $placeholders): array
     {
         return ['command' => self::shellLine($argv), 'argv' => $argv, 'placeholders' => $placeholders];
     }

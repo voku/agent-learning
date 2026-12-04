@@ -13,6 +13,15 @@ use DateTimeInterface;
  */
 final class ProposalTransitionManager
 {
+    /** Validation report fields `apply` requires as non-empty arrays for a constraint Proposal. */
+    public const array CONSTRAINT_VALIDATION_ARRAY_FIELDS = ['generated_files', 'tests', 'content_hashes'];
+
+    /** Validation report fields `apply` requires as non-empty strings for a constraint Proposal. */
+    public const array CONSTRAINT_VALIDATION_STRING_FIELDS = ['registration_file', 'commit'];
+
+    /** Validation report field `apply` requires as a non-empty object for a constraint Proposal. */
+    public const string CONSTRAINT_VALIDATION_RESULT_FIELD = 'validation_result';
+
     private readonly ProposalLifecycle $lifecycle;
 
     public function __construct()
@@ -1483,21 +1492,21 @@ final class ProposalTransitionManager
             throw new ValidationException($file, null, $proposalId, 'constraint applied validation must be a JSON object');
         }
 
-        foreach (['generated_files', 'tests', 'content_hashes'] as $field) {
+        foreach (self::CONSTRAINT_VALIDATION_ARRAY_FIELDS as $field) {
             $value = $validationData[$field] ?? null;
             if (!is_array($value) || $value === []) {
                 throw new ValidationException($file, null, $proposalId, 'constraint applied validation requires non-empty array: ' . $field);
             }
         }
 
-        foreach (['registration_file', 'commit'] as $field) {
+        foreach (self::CONSTRAINT_VALIDATION_STRING_FIELDS as $field) {
             $value = $validationData[$field] ?? null;
             if (!is_string($value) || trim($value) === '') {
                 throw new ValidationException($file, null, $proposalId, 'constraint applied validation requires non-empty string: ' . $field);
             }
         }
 
-        $validationResult = $validationData['validation_result'] ?? null;
+        $validationResult = $validationData[self::CONSTRAINT_VALIDATION_RESULT_FIELD] ?? null;
         if (!is_array($validationResult) || $validationResult === []) {
             throw new ValidationException($file, null, $proposalId, 'constraint applied validation requires validation_result object');
         }
