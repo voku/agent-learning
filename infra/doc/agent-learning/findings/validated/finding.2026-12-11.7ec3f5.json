@@ -1,0 +1,43 @@
+{
+    "id": "finding.2026-12-11.7ec3f5",
+    "task_id": "DREAM-2026-12-11",
+    "session": "2026-12-11-consolidation-routing-dream",
+    "created_at": "2026-12-11T02:04:47+00:00",
+    "created_by": "claude",
+    "scope": [
+        "src/ConsolidationNextStep.php",
+        "src/ConsolidationResultValidator.php",
+        "resources/skills/agent-learning-consumer/"
+    ],
+    "observation": "The prepare next-step routing added in 0.24.0 sends findings classified as ADD_LEARNING_NOTE exclusively to the agent-learning-note owner and instructs: Do not import a consolidation result for it. No classification branch produces a memory-ADD consolidation result: UPDATE_SKILL and CREATE_SKILL are instructed with target_type skill, NO_DURABLE_LEARNING and IGNORE with action NO_DURABLE_LEARNING. Meanwhile ConsolidationResultValidator accepts learning_decision ADD_LEARNING_NOTE together with action ADD and target_type memory, GuidanceType contains MEMORY, and the bundled agent-learning-consumer skill still documents the From validated Finding to applied memory or skill guidance flow through proposal-import for memory targets.",
+    "evidence": [
+        {
+            "type": "file_reference",
+            "path": "src/ConsolidationNextStep.php",
+            "line": 154,
+            "summary": "ADD_LEARNING_NOTE branch returns KIND_AUTHOR_NOTE with the instruction A LearningNote has its own prepare/publish owner. Do not import a consolidation result for it."
+        },
+        {
+            "type": "file_reference",
+            "path": "src/ConsolidationResultValidator.php",
+            "line": 335,
+            "summary": "assertLearningDecisionMatchesDurableAction() rejects only IGNORE/NO_DURABLE_LEARNING on durable actions and CREATE_SKILL/UPDATE_SKILL on non-skill targets; ADD_LEARNING_NOTE with action ADD and target_type memory passes validation."
+        },
+        {
+            "type": "file_reference",
+            "path": "resources/skills/agent-learning-consumer/SKILL.md",
+            "line": 64,
+            "summary": "Section From validated Finding to applied memory or skill guidance still documents authoring one consolidation result and importing it with proposal-import for memory targets."
+        },
+        {
+            "type": "manual_verification",
+            "summary": "2026-12-11: a consuming repository on 0.25.0 authored a result with action ADD, target_type memory, learning_decision ADD_LEARNING_NOTE while prepare printed the note-owner instruction; import, dedup gate, proposal-validate, approval, target write, reanchor of 34 applied proofs and mark-applied all passed."
+        }
+    ],
+    "hypothesis": "The 0.24.0 routing table added the note-owner branch without accounting for memory-target proposals: either prepare should keep a consolidation branch for ADD_LEARNING_NOTE findings whose durable target is a shared memory file in the consuming repository, or the validator contract and the consumer skill documentation must move the memory flow to a different sanctioned path. As shipped, a consuming repository that follows its documented memory flow has to import against the printed routing hint.",
+    "validated_conclusion": "ConsolidationNextStep::fromFindings() routes ADD_LEARNING_NOTE only to KIND_AUTHOR_NOTE, while ConsolidationResultValidator::assertLearningDecisionMatchesDurableAction() explicitly allows ADD_LEARNING_NOTE with action ADD and target_type memory, and resources/skills/agent-learning-consumer/SKILL.md documents that memory flow. These three positions contradict each other. A consuming repository on 0.25.0 imported such a memory proposal despite the note-owner instruction and passed proposal-validate, proposal-approve, the target write, proposal-reanchor and proposal-mark-applied, so the import path is functional and only the routing projection disagrees.",
+    "confidence": "high",
+    "validation_status": "validated",
+    "status": "validated",
+    "sensitivity": "public"
+}
