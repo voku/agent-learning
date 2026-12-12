@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.25.1] - 2026-12-12
+
+### Changed
+
+- `agent-learning-note` authoring guidance and the `prepare` candidate contract now say to record in `repository_evidence` only sources that prove the lesson, such as the test or code that enforces it, and never a file the guidance tells an agent to edit (#246). The owner marks a note `review_needed` when any recorded file's bytes change. A note that recorded its own subject file therefore went stale, and was withheld from Recall, every time its lesson was applied correctly. This was observed with voku/agent-loop's release-set coupling note after voku/agent-loop#1731. Evidence states and hashing are unchanged.
+
 ## [0.25.0] - 2026-12-04
 
 ### Added
