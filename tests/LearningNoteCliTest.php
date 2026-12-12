@@ -140,6 +140,11 @@ final class LearningNoteCliTest extends TestCase
         $prepared = json_decode($prepare['output'], true, 512, JSON_THROW_ON_ERROR);
 
         self::assertSame(LearningNoteCandidateContract::toArray(), $prepared['candidate_contract']);
+        // #246: the handed-over contract says which sources may be recorded, not only their shape.
+        self::assertContains(
+            'repository_evidence records only sources that prove the lesson (the test, code or configuration enforcing it), never a file the guidance tells an agent to edit: any byte change of a recorded file marks the note review_needed, which withholds it from Recall.',
+            $prepared['candidate_contract']['rules'],
+        );
         self::assertSame('publish_learning_note', $prepared['next_action']['kind']);
         self::assertSame('agent-learning-note', $prepared['next_action']['required_skill']);
         self::assertSame('learning_note', $prepared['next_action']['expected_artifact']);

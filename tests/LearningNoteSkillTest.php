@@ -44,6 +44,16 @@ final class LearningNoteSkillTest extends TestCase
         self::assertStringContainsString('Do not persist raw chat/session transcripts', $skill);
     }
 
+    public function testSkillRecordsOnlyProofSourcesAsRepositoryEvidence(): void
+    {
+        // #246: a recorded file the guidance tells the agent to edit makes the note stale on every correct application.
+        $skill = (string) file_get_contents(__DIR__ . '/../resources/skills/agent-learning-note/SKILL.md');
+
+        self::assertStringContainsString('Record in `repository_evidence` only sources that **prove** the lesson', $skill);
+        self::assertStringContainsString("Never record a file the note's guidance tells a later agent to edit.", $skill);
+        self::assertStringContainsString('record the check that enforces the coupling, not A or B', $skill);
+    }
+
     public function testSkillNeverInstructsDirectLearningNoteStorageMutation(): void
     {
         $skill = (string) file_get_contents(__DIR__ . '/../resources/skills/agent-learning-note/SKILL.md');
