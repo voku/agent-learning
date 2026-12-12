@@ -52,6 +52,8 @@ final class LearningNoteSkillTest extends TestCase
         self::assertStringContainsString('Record in `repository_evidence` only sources that **prove** the lesson', $skill);
         self::assertStringContainsString("Never record a file the note's guidance tells a later agent to edit.", $skill);
         self::assertStringContainsString('record the check that enforces the coupling, not A or B', $skill);
+        self::assertStringContainsString('agent-learning-note drop-evidence', $skill);
+        self::assertStringContainsString('Never use it to hide drift in a file that proves the lesson.', $skill);
     }
 
     public function testSkillNeverInstructsDirectLearningNoteStorageMutation(): void

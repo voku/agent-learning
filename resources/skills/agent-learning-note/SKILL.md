@@ -73,6 +73,17 @@ Before stating current code behavior, public APIs, commands, file ownership, con
 
 Record in `repository_evidence` only sources that **prove** the lesson: the test, code or configuration that encodes the rule. Never record a file the note's guidance tells a later agent to edit. The owner marks the note `review_needed` when any recorded file's bytes change, so a recorded subject file makes the note go stale, and Recall withholds it, every time the lesson is applied correctly. For "when you change A, also change B" lessons, record the check that enforces the coupling, not A or B. If no such proof exists, record no file for that claim and say so in `verification`.
 
+`publish` only adds evidence to an existing note. If an existing note already records such a subject file, remove that one source with the owner command instead of republishing:
+
+```bash
+vendor/bin/agent-learning-note drop-evidence \
+  --root <learning-root> \
+  <learning-note-id> \
+  --source-ref <subject-source-ref>
+```
+
+It refuses an unrecorded source and the note's last source. Never use it to hide drift in a file that proves the lesson.
+
 Classify authoring statements mentally by evidence strength:
 
 - **Verified current fact**: directly supported by current repository evidence.
