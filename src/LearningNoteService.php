@@ -433,6 +433,61 @@ final readonly class LearningNoteService
         return $this->project($reanchored, $projectRoot);
     }
 
+    /**
+     * Remove one recorded repository-evidence source from an active note (#246).
+     *
+     * `publish` merges evidence and never removes a source, so a note that recorded the
+     * file its own guidance tells agents to edit could not be corrected: it went
+     * review-needed on every correct application. This removes exactly one named source.
+     * The last source cannot be removed: a note without hashable evidence is a different
+     * claim and goes through the normal authoring or retire path.
+     */
+    public function dropEvidence(
+        string $root,
+        string $id,
+        string $sourceRef,
+        ?string $projectRoot = null,
+    ): LearningNoteProjection {
+        $note = $this->noteRepository->find($root, $id);
+        if ($note === null || $note->status !== LearningNoteStatus::ACTIVE) {
+            throw new ValidationException($root, null, $id, 'active LearningNote not found');
+        }
+        $this->assertStoredLineage($root, $note);
+        $projectRoot ??= (new LearningProjectPaths())->projectRootForLearningRoot($root);
+
+        $target = new LearningNoteRepositoryEvidence($sourceRef, str_repeat('0', 64));
+        $remaining = array_values(array_filter(
+            $note->repositoryEvidence,
+            static fn (LearningNoteRepositoryEvidence $evidence): bool => $evidence->sourceRef !== $target->sourceRef,
+        ));
+        if (count($remaining) === count($note->repositoryEvidence)) {
+            throw new ValidationException($root, null, $id, 'LearningNote evidence source is not recorded on the active note');
+        }
+        if ($remaining === []) {
+            throw new ValidationException($root, null, $id, 'LearningNote evidence drop would remove the last recorded source; publish or retire the note instead');
+        }
+
+        $updated = new LearningNote(
+            id: $note->id,
+            patternKey: $note->patternKey,
+            status: $note->status,
+            scope: $note->scope,
+            tags: $note->tags,
+            sourceFindings: $note->sourceFindings,
+            sourceProposals: $note->sourceProposals,
+            validationCase: $note->validationCase,
+            repositoryEvidence: $remaining,
+            content: $note->content,
+            createdAt: $note->createdAt,
+            updatedAt: (new DateTimeImmutable('now'))->format(DateTimeInterface::ATOM),
+        );
+        $this->redactionGuard->assertSafeValue($updated->toArray(), 'LearningNote ' . $id, null, $id);
+        $this->noteRepository->publish($root, $updated);
+        ($this->lineageService ?? new LearningLineageService())->rebuild($root, $projectRoot);
+
+        return $this->project($updated, $projectRoot);
+    }
+
     public function evidenceState(LearningNote $note, string $projectRoot): LearningNoteEvidenceState
     {
         return $this->reviewEvidenceForNote($note, $projectRoot)->evidenceState;

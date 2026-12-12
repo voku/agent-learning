@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-12
+
+### Added
+
+- `agent-learning-note drop-evidence --root PATH LEARNING_NOTE_ID --source-ref PATH` and `LearningNoteService::dropEvidence()` remove one recorded repository-evidence source from an active note (#246). `publish` merges evidence and never removes a source, so a note that had recorded the file its own guidance tells agents to edit could not be corrected after 0.25.1's authoring rule: it stayed `review_needed`, and withheld from Recall, after every correct application.
+  - **Fails closed:** it refuses an inactive or unknown note, a source the note does not record, and the note's last recorded source (publish a revised note or retire it instead). A refused call writes nothing.
+  - **Scope:** it removes provenance only. Content, scope, lineage and the remaining sources' hashes are unchanged. The lineage index is rebuilt as after `reanchor`.
+  - The `agent-learning-note` skill and `docs/learning-notes.md` say when to use it, and not to use it to hide drift in a source that proves the lesson.
+
 ## [0.25.1] - 2026-12-12
 
 ### Changed
