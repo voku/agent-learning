@@ -26,6 +26,17 @@ LEARNING_NOTE_BLOCKED <reason>
 
 A prose draft that was not accepted by the owner is `LEARNING_NOTE_BLOCKED`, not complete.
 
+## Root cause before precedent
+
+Before you prepare a note, ask whether the problem the Findings record can be removed instead of remembered. A note that teaches every later agent a workaround for duplicate state, an unnecessary coupling, an obsolete requirement or a faulty abstraction keeps the defect alive.
+
+1. Verify the actual root cause and whether it is safely removable, against current repository evidence.
+2. If it is removable, say so and leave the fix to its task owner (the current task when it is small and within its authority, otherwise an issue): return `LEARNING_NOTE_SKIPPED` instead of publishing the workaround, or narrow the note to what stays true after the fix.
+3. If the cause is not understood yet, or a fix is unsafe now, a bounded precedent with verified conditions, impact, safe avoidance and uncertainty is still useful. Keep or open the issue for the underlying fix; the note is not a reason to leave it.
+4. Recurrence justifies investigation, not automatic promotion. There is no fixed repeat count; a serious failure may justify prevention after one occurrence.
+
+Example of a removable cause: a dependency version declared in the Composer manifest and copied by hand into a document. Do not publish "update the document after every Composer change"; check whether the copy is redundant and, if it is, remove it or derive it from the canonical source. If the document carries an independent support promise, it is not a duplicate, and that distinction must be preserved.
+
 ## 1. Prepare through the owner
 
 Start from explicit validated Finding IDs. Never infer source Findings from chat history or scan `notes/**` directly.
@@ -228,6 +239,14 @@ The review is read-only and reports each evidence `source_ref`, recorded SHA-256
 
 Do not auto-re-anchor or auto-retire a note merely because evidence drifted. A changed hash proves changed bytes, not that the precedent is still semantically valid.
 
+A drifted or missing source is a reason to ask whether the underlying problem still exists, not only whether the bytes match. Decide from current repository evidence, the note's scope and its recorded proof:
+
+- **still applicable:** re-ground the claim and its evidence as above;
+- **uncertain:** keep it withheld and ask the maintainer when the decision matters;
+- **verified obsolete** (for example, its root cause was removed): propose retirement with that evidence. Retire with `agent-learning-note retire` only when the maintainer or the task's authority decides it. Retirement stops Recall from injecting the note; its lineage and history stay.
+
+Do not keep re-grounding a workaround whose cause is gone, and do not widen a Contract or change production behaviour just to make a note obsolete.
+
 If an inspected source was moved and the exact SHA-256 is unchanged, use the narrow owner command only with the literal old and new project-relative paths:
 
 ```bash
@@ -273,6 +292,7 @@ Before `LEARNING_NOTE_COMPLETE`, verify:
 
 - prepare succeeded through the owner;
 - one stable `pattern_key` owns the run;
+- the root cause was checked for removal first, and the note does not teach a workaround for a cause that should be removed instead;
 - current-state claims were grounded or clearly marked historical/unknown;
 - failed approaches/root cause appear only when evidenced;
 - existing same-pattern note was updated rather than duplicated;
