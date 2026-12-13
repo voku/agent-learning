@@ -35,7 +35,7 @@ Before you prepare a note, ask whether the problem the Findings record can be re
 3. If the cause is not understood yet, or a fix is unsafe now, a bounded precedent with verified conditions, impact, safe avoidance and uncertainty is still useful. Keep or open the issue for the underlying fix; the note is not a reason to leave it.
 4. Recurrence justifies investigation, not automatic promotion. There is no fixed repeat count; a serious failure may justify prevention after one occurrence.
 
-Example of a removable cause: a dependency version declared in `composer.json` and copied by hand into a document. Do not publish "update the document after every Composer change"; check whether the copy is redundant and, if it is, remove it or derive it from the canonical source. If the document carries an independent support promise, it is not a duplicate, and that distinction must be preserved.
+Example of a removable cause: a dependency version declared in the Composer manifest and copied by hand into a document. Do not publish "update the document after every Composer change"; check whether the copy is redundant and, if it is, remove it or derive it from the canonical source. If the document carries an independent support promise, it is not a duplicate, and that distinction must be preserved.
 
 ## 1. Prepare through the owner
 
