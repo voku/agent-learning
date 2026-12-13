@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-13
+
+### Changed
+
+- The `agent-learning-note` skill now asks whether a recurring problem can be removed before a note teaches a workaround for it (#249). A new "Root cause before precedent" step says to fix or track a removable cause, such as duplicate state or a needless coupling, and to skip or narrow the note instead; a precedent stays useful while the cause is not understood or a fix is unsafe. Drift handling now decides between still applicable, uncertain and verified obsolete, and proposes retirement of obsolete guidance through `agent-learning-note retire` when the maintainer decides it. The validation checklist gains the root-cause check. No command, state or schema changes.
+
 ## [0.26.0] - 2026-12-12
 
 ### Added
