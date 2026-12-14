@@ -5,7 +5,7 @@
 ### Changed
 
 - Skill guidance that a consuming project had kept in its own copies moves into the package skills. No command, state or schema changes.
-  - `agent-learning-consumer` gains "When to record, measure and repair": when to skip Learning, measuring a history-mined claim (count, date range, real example) before promoting it, covering the whole backlog instead of the newest Findings, keeping reproductions inert, and handling concurrent writes and package defects.
+  - `agent-learning-consumer` gains "When to record, measure and repair": when to skip Learning (a new manifestation of an already covered lesson still keeps its lineage as `NO_DURABLE_LEARNING`), measuring a history-mined claim (count, date range, real example) before promoting it, treating a vanished scope path as scope maintenance rather than proof of a stale lesson, covering the whole backlog instead of the newest Findings, keeping reproductions inert, and handling concurrent writes and package defects.
   - `agent-learning-ctx-evidence` says how many independent sessions corroborate a pattern, and that they never replace repository evidence.
   - `agent-skill-promotion` says a project overlay keeps only project facts and drops a restated rule when the package changes it, and asks for an adversarial re-read of new wording before import.
 
