@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.26.2] - 2026-12-14
+
 ### Changed
 
 - Skill guidance that a consuming project had kept in its own copies moves into the package skills. No command, state or schema changes.
