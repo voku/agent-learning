@@ -71,6 +71,8 @@ For `CREATE_SKILL`, preserve Learning's existing overlap gate. A new skill is ju
 
 Do not duplicate guidance whose correctness depends on another tool's CLI, schema, storage, generated artifacts, or lifecycle. That guidance belongs with the tool owner.
 
+When the target is a project overlay of a package skill, the overlay keeps only project facts (paths, commands, local conventions) and points to the package skill for the rest. Do not restate package guidance there; when the package drops or changes a rule the overlay restated, the local restatement goes too.
+
 If the evidence instead supports an objectively detectable invariant better owned by a test, static rule, schema, type, or CI gate, return `SKILL_PROMOTION_REDIRECT`. Do not silently rewrite the Learning classification or activate a Constraint.
 
 ## 3. Define a discoverable skill boundary
@@ -144,6 +146,7 @@ Follow the owner rules rather than the example mechanically:
 - Do not supply Proposal lifecycle fields such as ID, status, timestamps, proposer, or approver.
 - Do not widen scope beyond source evidence without an explicit justification supported by current evidence.
 - Keep `new` wording limited to the promoted guidance. Do not smuggle unrelated cleanup into the proposal.
+- Before import, re-read every new or reworded line adversarially. A validator proves the result is well-formed, not that the advice is safe. Rewrite absolute wording that came from a single incident as a conditional, proof-first instruction.
 
 ## 7. Import through the owner
 

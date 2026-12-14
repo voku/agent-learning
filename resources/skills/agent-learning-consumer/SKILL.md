@@ -28,6 +28,14 @@ Use this skill when a project wants to run `voku/agent-learning` locally. The go
 9. Use `guidance-evaluate` only with immutable recall-selection and per-guidance outcome events from `voku/agent-recall-compiler`; it may write candidate proposals, never approved/applied guidance.
 10. Run validation before handing off the output.
 
+## When to record, measure and repair
+
+- **Skip Learning** for routine low-risk work, one-off noise and transient state. When the developer asks to change a skill or doc directly, use that guidance's owning workflow; do not create Learning evidence first. A new reusable manifestation of a lesson that a test or another owner already covers is not skipped: record it as `NO_DURABLE_LEARNING` with its `pattern_key` and `validation_case`, as above.
+- **Measure before you promote.** A Finding mined from session history records what a past session believed, not what the repository does today. Before it becomes a rule, a gate or a guidance line, back its claim with a count, a date range and one real example from the repository or recorded data. Word or identifier overlap is not evidence that a lesson is covered or resolved; read the matched lines. A scope path that no longer exists shows that the scope needs maintenance: find the code's current location, then judge separately whether the lesson still holds.
+- **Cover the backlog.** A distillation pass covers the whole validated backlog, not only the current session. End with the backlog clear, or name every deferred Finding and its reason; handling only the newest Findings is recency bias.
+- **Keep reproductions inert.** Do not store live source code below the learning root, where project analysis or test discovery may pick it up. Exercise a reproduction in a scratch location or the owning package and keep examples as inert text files.
+- **Concurrent writes and package defects.** A "modified since read" error under the learning root is a real concurrent write: re-read, take the next free id and confirm the record you wrote. On a command failure, read the failing package source to tell invalid local data from a package defect. Never hand-edit installed dependencies or weaken local data to make a command pass; repair a reproduced defect in the owning package with a regression test.
+
 ## Commands
 
 ```bash
