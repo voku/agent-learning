@@ -35,6 +35,7 @@ The supported owner operations are:
 - `evidenceState()` — distinguish current evidence, changed evidence, missing sources, and notes without hashable repository evidence;
 - `reviewEvidence()` — return exact recorded/current repository-evidence hashes for a drifted active note without mutating it;
 - `reanchorEvidence()` — replace one explicit repository-evidence path only after an in-root target proves byte-identical to the recorded SHA-256;
+- `dropEvidence()` — remove one explicit repository-evidence source from an active note; the last source cannot be removed;
 - `retire()` — explicitly retire a note while preserving lineage and reason.
 
 One active `LearningNote` owns one stable `pattern_key`. Later validated Findings with the same pattern update that note and accumulate source lineage, scope, tags, and repository evidence rather than creating competing active precedents.
@@ -84,6 +85,17 @@ vendor/bin/agent-learning-note reanchor \
 ```
 
 This only repairs physical provenance. It does not establish semantic equivalence for changed bytes, approve guidance, or retire a note.
+
+`publish` merges repository evidence into an existing note and never removes a recorded source. A note should record only sources that prove its lesson, such as the test or code that enforces it, and never a file its guidance tells an agent to edit: such a file changes on every correct application and keeps the note `review_needed` (#246). To take one recorded source out of an active note, name it explicitly:
+
+```bash
+vendor/bin/agent-learning-note drop-evidence \
+  --root .agent-loop/learning \
+  learning-note.2026-08-31.abcdef \
+  --source-ref docs/architecture/supported-release-set.md
+```
+
+It fails without writing when the source is not recorded on the active note or is its last recorded source (publish a revised note or retire it instead). It removes provenance only: it does not re-check the remaining sources, change the note's content, or approve the lesson. Do not use it to silence drift in a source that proves the lesson.
 
 Configured durable state with an unsupported LearningNote schema fails explicitly. Derived consumers may rebuild their own context, but they must not reinterpret Learning-private storage.
 

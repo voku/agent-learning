@@ -46,6 +46,7 @@ final class LearningNoteCandidateContract
                 'content: required keys are non-empty strings; symptoms and root_cause are optional strings; failed_approaches and examples are optional lists of strings.',
                 'id: optional. Omit it to let the owner assign one. When existing_note is set, publish updates that note, and an id must equal existing_note.id.',
                 'source_proposals, tags: optional lists of non-empty strings. repository_evidence: optional list of {source_ref (project-relative path), sha256 (lowercase hex of that file)}.',
+                'repository_evidence records only sources that prove the lesson (the test, code or configuration enforcing it), never a file the guidance tells an agent to edit: any byte change of a recorded file marks the note review_needed, which withholds it from Recall.',
                 'Write the candidate outside the Learning-private notes/ directory; publish rejects any top-level field not listed in fields.',
             ],
         ];

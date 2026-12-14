@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-13
+
+### Changed
+
+- The `agent-learning-note` skill now asks whether a recurring problem can be removed before a note teaches a workaround for it (#249). A new "Root cause before precedent" step says to fix or track a removable cause, such as duplicate state or a needless coupling, and to skip or narrow the note instead; a precedent stays useful while the cause is not understood or a fix is unsafe. Drift handling now decides between still applicable, uncertain and verified obsolete, and proposes retirement of obsolete guidance through `agent-learning-note retire` when the maintainer decides it. The validation checklist gains the root-cause check. No command, state or schema changes.
+
+## [0.26.0] - 2026-12-12
+
+### Added
+
+- `agent-learning-note drop-evidence --root PATH LEARNING_NOTE_ID --source-ref PATH` and `LearningNoteService::dropEvidence()` remove one recorded repository-evidence source from an active note (#246). `publish` merges evidence and never removes a source, so a note that had recorded the file its own guidance tells agents to edit could not be corrected after 0.25.1's authoring rule: it stayed `review_needed`, and withheld from Recall, after every correct application.
+  - **Fails closed:** it refuses an inactive or unknown note, a source the note does not record, and the note's last recorded source (publish a revised note or retire it instead). A refused call writes nothing.
+  - **Scope:** it removes provenance only. Content, scope, lineage and the remaining sources' hashes are unchanged. The lineage index is rebuilt as after `reanchor`.
+  - The `agent-learning-note` skill and `docs/learning-notes.md` say when to use it, and not to use it to hide drift in a source that proves the lesson.
+
+## [0.25.1] - 2026-12-12
+
+### Changed
+
+- `agent-learning-note` authoring guidance and the `prepare` candidate contract now say to record in `repository_evidence` only sources that prove the lesson, such as the test or code that enforces it, and never a file the guidance tells an agent to edit (#246). The owner marks a note `review_needed` when any recorded file's bytes change. A note that recorded its own subject file therefore went stale, and was withheld from Recall, every time its lesson was applied correctly. This was observed with voku/agent-loop's release-set coupling note after voku/agent-loop#1731. Evidence states and hashing are unchanged.
+
 ## [0.25.0] - 2026-12-04
 
 ### Added

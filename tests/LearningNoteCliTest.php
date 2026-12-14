@@ -99,6 +99,64 @@ final class LearningNoteCliTest extends TestCase
         self::assertStringContainsString('target source is missing', $invalidReanchor['output']);
     }
 
+    /**
+     * #246: publish only adds evidence, so a recorded subject file (one the note's guidance tells
+     * agents to edit) could not be taken out, and the note went review_needed on every correct
+     * application. drop-evidence removes exactly one named source and fails closed otherwise.
+     */
+    public function testDropEvidenceRemovesOneRecordedSourceAndFailsClosed(): void
+    {
+        ['base' => $base, 'root' => $root, 'projectRoot' => $projectRoot] = $this->seedLearningRoot();
+        file_put_contents($projectRoot . '/src/ExampleTest.php', "<?php\n// enforces the rule\n");
+        $candidate = $base . '/candidate.json';
+        file_put_contents($candidate, json_encode([
+            'source_findings' => ['finding.2026-08-31.001'],
+            'repository_evidence' => [
+                ['source_ref' => 'src/Example.php', 'sha256' => hash_file('sha256', $projectRoot . '/src/Example.php')],
+                ['source_ref' => 'src/ExampleTest.php', 'sha256' => hash_file('sha256', $projectRoot . '/src/ExampleTest.php')],
+            ],
+            'content' => [
+                'title' => 'Coupled files',
+                'context' => 'c',
+                'guidance' => 'When changing A, also edit src/Example.php.',
+                'why_it_works' => 'w',
+                'when_to_apply' => 'a',
+                'when_not_to_apply' => 'n',
+                'verification' => 'v',
+            ],
+        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $publish = $this->executeCli($root, ['publish', '--input', $candidate]);
+        self::assertSame(0, $publish['exit_code'], $publish['output']);
+        $id = json_decode($publish['output'], true, 512, JSON_THROW_ON_ERROR)['id'];
+        $notePath = $root . '/notes/active/' . $id . '.json';
+
+        // Applying the lesson edits the subject file, which makes the note stale.
+        file_put_contents($projectRoot . '/src/Example.php', "<?php\n// edited as the note says\n");
+        $stale = json_decode($this->executeCli($root, ['review', $id])['output'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('review_needed', $stale['evidence_state']);
+
+        $unknown = $this->executeCli($root, ['drop-evidence', $id, '--source-ref', 'src/Missing.php']);
+        self::assertSame(1, $unknown['exit_code']);
+        self::assertStringContainsString('not recorded on the active note', $unknown['output']);
+        $missingOption = $this->executeCli($root, ['drop-evidence', $id]);
+        self::assertSame(1, $missingOption['exit_code']);
+        self::assertStringContainsString('requires --source-ref PATH', $missingOption['output']);
+
+        $drop = $this->executeCli($root, ['drop-evidence', $id, '--source-ref', 'src/Example.php']);
+        self::assertSame(0, $drop['exit_code'], $drop['output']);
+        $dropped = json_decode($drop['output'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('current', $dropped['evidence_state']);
+        $stored = json_decode((string) file_get_contents($notePath), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(['src/ExampleTest.php'], array_column($stored['repository_evidence'], 'source_ref'));
+        self::assertSame('When changing A, also edit src/Example.php.', $stored['content']['guidance']);
+
+        $before = file_get_contents($notePath);
+        $last = $this->executeCli($root, ['drop-evidence', $id, '--source-ref', 'src/ExampleTest.php']);
+        self::assertSame(1, $last['exit_code']);
+        self::assertStringContainsString('would remove the last recorded source', $last['output']);
+        self::assertSame($before, file_get_contents($notePath));
+    }
+
     public function testPublishRejectsCandidateFieldsTheOwnerWouldIgnore(): void
     {
         ['base' => $base, 'root' => $root] = $this->seedLearningRoot();
@@ -140,6 +198,11 @@ final class LearningNoteCliTest extends TestCase
         $prepared = json_decode($prepare['output'], true, 512, JSON_THROW_ON_ERROR);
 
         self::assertSame(LearningNoteCandidateContract::toArray(), $prepared['candidate_contract']);
+        // #246: the handed-over contract says which sources may be recorded, not only their shape.
+        self::assertContains(
+            'repository_evidence records only sources that prove the lesson (the test, code or configuration enforcing it), never a file the guidance tells an agent to edit: any byte change of a recorded file marks the note review_needed, which withholds it from Recall.',
+            $prepared['candidate_contract']['rules'],
+        );
         self::assertSame('publish_learning_note', $prepared['next_action']['kind']);
         self::assertSame('agent-learning-note', $prepared['next_action']['required_skill']);
         self::assertSame('learning_note', $prepared['next_action']['expected_artifact']);

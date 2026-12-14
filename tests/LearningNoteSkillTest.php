@@ -44,6 +44,32 @@ final class LearningNoteSkillTest extends TestCase
         self::assertStringContainsString('Do not persist raw chat/session transcripts', $skill);
     }
 
+    public function testSkillRecordsOnlyProofSourcesAsRepositoryEvidence(): void
+    {
+        // #246: a recorded file the guidance tells the agent to edit makes the note stale on every correct application.
+        $skill = (string) file_get_contents(__DIR__ . '/../resources/skills/agent-learning-note/SKILL.md');
+
+        self::assertStringContainsString('Record in `repository_evidence` only sources that **prove** the lesson', $skill);
+        self::assertStringContainsString("Never record a file the note's guidance tells a later agent to edit.", $skill);
+        self::assertStringContainsString('record the check that enforces the coupling, not A or B', $skill);
+        self::assertStringContainsString('agent-learning-note drop-evidence', $skill);
+        self::assertStringContainsString('Never use it to hide drift in a file that proves the lesson.', $skill);
+    }
+
+    public function testSkillChecksForARemovableRootCauseBeforeTeachingAWorkaround(): void
+    {
+        // #249: remove duplicate state or a needless coupling instead of teaching every later agent to work around it.
+        $skill = (string) file_get_contents(__DIR__ . '/../resources/skills/agent-learning-note/SKILL.md');
+
+        self::assertStringContainsString('## Root cause before precedent', $skill);
+        self::assertStringContainsString('ask whether the problem the Findings record can be removed instead of remembered', $skill);
+        self::assertStringContainsString('return `LEARNING_NOTE_SKIPPED` instead of publishing the workaround', $skill);
+        self::assertStringContainsString('Recurrence justifies investigation, not automatic promotion.', $skill);
+        self::assertStringContainsString('**verified obsolete**', $skill);
+        self::assertStringContainsString('Retire with `agent-learning-note retire` only when the maintainer or the task\'s authority decides it.', $skill);
+        self::assertStringContainsString('the root cause was checked for removal first', $skill);
+    }
+
     public function testSkillNeverInstructsDirectLearningNoteStorageMutation(): void
     {
         $skill = (string) file_get_contents(__DIR__ . '/../resources/skills/agent-learning-note/SKILL.md');
