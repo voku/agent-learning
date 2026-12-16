@@ -241,7 +241,7 @@ Do not auto-re-anchor or auto-retire a note merely because evidence drifted. A c
 
 A drifted or missing source is a reason to ask whether the underlying problem still exists, not only whether the bytes match. Decide from current repository evidence, the note's scope and its recorded proof:
 
-- **still applicable:** re-ground the claim and its evidence as above;
+- **still applicable:** re-ground the claim and its evidence as above. You may do this without a named human confirming only when the lesson itself stays unchanged and you show with exact `path:line` evidence that the cited claim still holds; land it through a normal reviewable change (PR). If the claim no longer holds or the lesson would need rewording, do not re-ground it: a new Finding or retirement stays with a human;
 - **uncertain:** keep it withheld and ask the maintainer when the decision matters;
 - **verified obsolete** (for example, its root cause was removed): propose retirement with that evidence. Retire with `agent-learning-note retire` only when the maintainer or the task's authority decides it. Retirement stops Recall from injecting the note; its lineage and history stay.
 

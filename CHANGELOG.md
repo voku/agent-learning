@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `agent-learning-note` (Drift handling) and `docs/learning-notes.md` state when an agent may re-ground a `review_needed` note without a named human confirming: only when the lesson stays unchanged and exact `path:line` evidence shows the cited claim still holds, through a normal reviewable PR. If the claim no longer holds or the lesson would need rewording, a new Finding or retirement stays with a human (voku/agent-loop#1868, decision 6). No command, state or schema changes.
+
 ## [0.26.2] - 2026-12-14
 
 ### Changed
