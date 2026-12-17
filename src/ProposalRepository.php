@@ -24,16 +24,26 @@ final class ProposalRepository
     public function loadAll(string $root, array $findingsById): array
     {
         $proposals = [];
+        // A stale target proof is reported once, after every proposal is read, with each target and its count (#254).
+        $staleByTarget = [];
+        $firstStale = null;
         foreach ($this->lifecycle->directories() as $statusDirectory) {
             foreach ($this->jsonFiles($root . '/proposals/' . $statusDirectory) as $file) {
                 $proposal = $this->validator->validateFile($file, $findingsById);
                 $this->lifecycle->assertPathMatchesStatus($proposal, $file, $root);
-                $this->appliedGuidanceTargetValidator->validate($proposal, $root, $file);
+                $staleTarget = $this->appliedGuidanceTargetValidator->staleTarget($proposal, $root, $file);
+                if ($staleTarget !== null) {
+                    $staleByTarget[$staleTarget] = ($staleByTarget[$staleTarget] ?? 0) + 1;
+                    $firstStale ??= [$file, $proposal->id];
+                }
                 if (isset($proposals[$proposal->id])) {
                     throw new ValidationException($file, null, $proposal->id, 'duplicate proposal ID');
                 }
                 $proposals[$proposal->id] = $proposal;
             }
+        }
+        if ($firstStale !== null) {
+            throw new ValidationException($firstStale[0], null, $firstStale[1], AppliedGuidanceTargetValidator::staleTargetReason($staleByTarget));
         }
 
         return $proposals;
