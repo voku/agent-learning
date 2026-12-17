@@ -27,40 +27,48 @@ final class Cli
         array_shift($tokens);
         $command = array_shift($tokens) ?? 'help';
 
+        $handler = match ($command) {
+            'validate' => $this->validateCommand(...),
+            'prepare' => $this->prepareCommand(...),
+            'proposal-validate' => $this->proposalValidateCommand(...),
+            'proposal-import' => $this->proposalImportCommand(...),
+            'constraint-export' => $this->constraintExportCommand(...),
+            'constraint-activate' => $this->constraintActivateCommand(...),
+            'constraint-loop' => $this->constraintLoopCommand(...),
+            'guidance-evaluate' => $this->guidanceEvaluateCommand(...),
+            'dream' => $this->dreamCommand(...),
+            'guidance-consistency' => $this->guidanceConsistencyCommand(...),
+            'history-rebuild' => $this->historyRebuildCommand(...),
+            'history-status' => $this->historyStatusCommand(...),
+            'lineage-rebuild' => $this->lineageRebuildCommand(...),
+            'backlog' => $this->backlogCommand(...),
+            'proposal-queue' => $this->proposalQueueCommand(...),
+            'finding-queue' => $this->findingQueueCommand(...),
+            'finding-reconcile' => $this->findingReconcileCommand(...),
+            'finding-create' => $this->findingCreateCommand(...),
+            'finding-capture' => $this->findingCaptureCommand(...),
+            'finding-classify' => $this->findingClassifyCommand(...),
+            'finding-id' => $this->findingIdCommand(...),
+            'finding-transition' => $this->findingTransitionCommand(...),
+            'proposal-approve' => $this->proposalApproveCommand(...),
+            'proposal-reject' => $this->proposalRejectCommand(...),
+            'proposal-acknowledge' => $this->proposalAcknowledgeCommand(...),
+            'proposal-mark-applied' => $this->proposalMarkAppliedCommand(...),
+            'proposal-retire' => $this->proposalRetireCommand(...),
+            'proposal-reanchor' => $this->proposalReanchorCommand(...),
+            'corpus-analyze' => $this->corpusAnalyzeCommand(...),
+            default => null,
+        };
+        // A known command asked for help prints the usage instead of running (#255).
+        if (in_array($command, ['help', '--help', '-h'], true) || ($handler !== null && array_intersect(['--help', '-h'], $tokens) !== [])) {
+            return $this->helpCommand();
+        }
+        if ($handler === null) {
+            return $this->unknownCommand($command);
+        }
+
         try {
-            return match ($command) {
-                'validate' => $this->validateCommand($tokens),
-                'prepare' => $this->prepareCommand($tokens),
-                'proposal-validate' => $this->proposalValidateCommand($tokens),
-                'proposal-import' => $this->proposalImportCommand($tokens),
-                'constraint-export' => $this->constraintExportCommand($tokens),
-                'constraint-activate' => $this->constraintActivateCommand($tokens),
-                'constraint-loop' => $this->constraintLoopCommand($tokens),
-                'guidance-evaluate' => $this->guidanceEvaluateCommand($tokens),
-                'dream' => $this->dreamCommand($tokens),
-                'guidance-consistency' => $this->guidanceConsistencyCommand($tokens),
-                'history-rebuild' => $this->historyRebuildCommand($tokens),
-                'history-status' => $this->historyStatusCommand($tokens),
-                'lineage-rebuild' => $this->lineageRebuildCommand($tokens),
-                'backlog' => $this->backlogCommand($tokens),
-                'proposal-queue' => $this->proposalQueueCommand($tokens),
-                'finding-queue' => $this->findingQueueCommand($tokens),
-                'finding-reconcile' => $this->findingReconcileCommand($tokens),
-                'finding-create' => $this->findingCreateCommand($tokens),
-                'finding-capture' => $this->findingCaptureCommand($tokens),
-                'finding-classify' => $this->findingClassifyCommand($tokens),
-                'finding-id' => $this->findingIdCommand($tokens),
-                'finding-transition' => $this->findingTransitionCommand($tokens),
-                'proposal-approve' => $this->proposalApproveCommand($tokens),
-                'proposal-reject' => $this->proposalRejectCommand($tokens),
-                'proposal-acknowledge' => $this->proposalAcknowledgeCommand($tokens),
-                'proposal-mark-applied' => $this->proposalMarkAppliedCommand($tokens),
-                'proposal-retire' => $this->proposalRetireCommand($tokens),
-                'proposal-reanchor' => $this->proposalReanchorCommand($tokens),
-                'corpus-analyze' => $this->corpusAnalyzeCommand($tokens),
-                'help', '--help', '-h' => $this->helpCommand(),
-                default => $this->unknownCommand($command),
-            };
+            return $handler($tokens);
         } catch (Throwable $throwable) {
             $this->writeError($throwable->getMessage() . "\n");
 
