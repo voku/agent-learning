@@ -5,6 +5,7 @@
 ### Fixed
 
 - `agent-learning <command> --help` (or `-h`) for a known command now prints the usage and exits 0 without running the command (#255). Before, `proposal-reanchor --help` and `finding-create --help` failed with exit 1, and `validate --help` ran the validation. `help`, `--help`, `-h` and unknown commands behave as before.
+- Validation reports every target whose applied proposals carry a stale `target_content_hash` once, with how many proposals on it are stale and its `proposal-reanchor <target> --auto` repair, instead of stopping at the first stale proposal (#254). A single stale proposal keeps the existing message.
 
 ## [0.26.3] - 2026-12-16
 

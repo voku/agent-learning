@@ -16,11 +16,25 @@ final readonly class AppliedGuidanceTargetValidator
 
     public function validate(Proposal $proposal, string $root, string $proposalFile): void
     {
+        $staleTarget = $this->staleTarget($proposal, $root, $proposalFile);
+        if ($staleTarget !== null) {
+            throw new ValidationException($proposalFile, null, $proposal->id, self::staleTargetReason([$staleTarget => 1]));
+        }
+    }
+
+    /**
+     * Like validate(), but a target whose only defect is a stale target_content_hash is returned instead of thrown,
+     * so a caller that loads every proposal can report each stale target once with its count (#254).
+     *
+     * @return string|null the stale target's source ref; null when the proposal is valid
+     */
+    public function staleTarget(Proposal $proposal, string $root, string $proposalFile): ?string
+    {
         if (
             $proposal->status !== ProposalStatus::APPLIED
             || $proposal->targetType === GuidanceType::CONSTRAINT->value
         ) {
-            return;
+            return null;
         }
 
         // `file` was the generic target type before canonical guidance homes and
@@ -29,7 +43,7 @@ final readonly class AppliedGuidanceTargetValidator
         // modern applied guidance shape. ProposalTransitionManager rejects new
         // applications with this legacy target type.
         if ($proposal->targetType === 'file') {
-            return;
+            return null;
         }
 
         // The physical-target proof policy started on 2026-08-09. Applied
@@ -37,7 +51,7 @@ final readonly class AppliedGuidanceTargetValidator
         // not malformed modern records. New transitions receive their current
         // timestamp and therefore still fail closed when their proof is absent.
         if ($this->isPreProofPolicyRecord($proposal)) {
-            return;
+            return null;
         }
 
         if (!in_array($proposal->targetType, [GuidanceType::MEMORY->value, GuidanceType::SKILL->value], true)) {
@@ -115,16 +129,36 @@ final readonly class AppliedGuidanceTargetValidator
         if ($actualHash === false) {
             throw new ValidationException($proposalFile, null, $proposal->id, 'cannot hash applied guidance target: ' . $sourceRef);
         }
-        if (!hash_equals($expectedHash, strtolower($actualHash))) {
-            throw new ValidationException(
-                $proposalFile,
-                null,
-                $proposal->id,
-                'applied guidance target_content_hash does not match target file: ' . $sourceRef
+        return hash_equals($expectedHash, strtolower($actualHash)) ? null : $sourceRef;
+    }
+
+    /**
+     * The reason a stale target proof fails validation, with each target's repair command; more than one stale
+     * proposal names every target and how many applied proposals on it are stale.
+     *
+     * @param array<string, int> $countsByTarget
+     */
+    public static function staleTargetReason(array $countsByTarget): string
+    {
+        if (count($countsByTarget) === 1 && reset($countsByTarget) === 1) {
+            $sourceRef = (string) key($countsByTarget);
+
+            return 'applied guidance target_content_hash does not match target file: ' . $sourceRef
                 . '; the target still satisfies this proposal\'s applied guidance. If the file changed legitimately, repair the stale target proof with '
-                . 'proposal-reanchor ' . $sourceRef . ' --auto (or proposal-reanchor ' . $sourceRef . ' --by ACTOR --reason TEXT). The target-scoped repair fails closed if any applied guidance on that file is missing.',
-            );
+                . 'proposal-reanchor ' . $sourceRef . ' --auto (or proposal-reanchor ' . $sourceRef . ' --by ACTOR --reason TEXT). The target-scoped repair fails closed if any applied guidance on that file is missing.';
         }
+
+        $targets = [];
+        $repairs = [];
+        foreach ($countsByTarget as $sourceRef => $count) {
+            $targets[] = $sourceRef . ' (' . $count . ')';
+            $repairs[] = 'proposal-reanchor ' . $sourceRef . ' --auto';
+        }
+
+        return 'applied guidance target_content_hash does not match target file for ' . array_sum($countsByTarget) . ' applied proposals on '
+            . count($countsByTarget) . ' target(s): ' . implode(', ', $targets)
+            . '; each target still satisfies its proposals\' applied guidance. If the files changed legitimately, repair each stale target proof with '
+            . implode('; ', $repairs) . ' (or --by ACTOR --reason TEXT instead of --auto). The target-scoped repair fails closed if any applied guidance on that file is missing.';
     }
 
     public function isPreProofPolicyRecord(Proposal $proposal): bool
