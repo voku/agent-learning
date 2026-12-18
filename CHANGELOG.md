@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The Composer dist archive no longer ships development-only files: `.claude/`, `.release/`, `AGENTS.md`, `MEMORY.md`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `SECURITY.md`, `Makefile`, `renovate.json`, `docs/`, `infra/`, and the `examples/agent-learning/`, `examples/agents/` and `examples/guidance-evaluation/` examples. `src/`, `bin/`, `resources/`, `examples/constraints/` (read at runtime as shipped constraint precedents), `README.md`, `CHANGELOG.md`, `UPGRADING.md` and `LICENSE` still ship. No command, state or schema changes.
+
 ## [0.26.4] - 2026-12-18
 
 ### Fixed

@@ -9,3 +9,17 @@
 /.gitignore export-ignore
 /.gitattributes export-ignore
 /.editorconfig export-ignore
+/.claude export-ignore
+/.release export-ignore
+/AGENTS.md export-ignore
+/MEMORY.md export-ignore
+/CODE_OF_CONDUCT.md export-ignore
+/CONTRIBUTING.md export-ignore
+/SECURITY.md export-ignore
+/Makefile export-ignore
+/renovate.json export-ignore
+/docs export-ignore
+/infra export-ignore
+/examples/agent-learning export-ignore
+/examples/agents export-ignore
+/examples/guidance-evaluation export-ignore
