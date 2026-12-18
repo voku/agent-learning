@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-18
+
 ### Added
 
 - `history/recall-selections.jsonl` may hold one schema 2.0 `recall-compilation` record per Recall compilation instead of one line per selection event (#260). The record stores the compilation's shared data once, its selected guidance in full, and its excluded guidance as guidance ID to event ID, grouped by exclusion reason and guidance type. Readers expand it into the schema 1.0 events it stands for, so schema 1.0 lines still read as before, both shapes may share one file, and every event ID stays citable.
