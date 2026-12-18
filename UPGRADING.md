@@ -1,5 +1,18 @@
 # Upgrading
 
+## Selection history lines may hold a whole compilation (0.27.0)
+
+A line of `history/recall-selections.jsonl` may now be a schema `2.0` `recall-compilation` record that stands for every selection event of one Recall compilation. `RecallSelectionEventRepository::load()` expands it, so code that loads events through it needs no change.
+
+Code that reads the file line by line must expand such a line before use:
+
+```php
+- $event = (new RecallSelectionEventParser())->parse($record, $file, $line);
++ $events = (new RecallSelectionEventParser())->parseLine($record, $file, $line);
+```
+
+`parse()` still takes one schema `1.0` event and rejects a compilation record. Nothing is rewritten on upgrade: only `history-compact` writes compilation records, and only when you run it. Releases of `voku/agent-recall-compiler` that require `voku/agent-learning ^0.26` cannot be installed with 0.27.0, so the Recall writer in the same project always understands the compact lines.
+
 ## Packaged skills move to `resources/skills/`
 
 Skills shipped by this package have moved from the repository root `skills/` to `resources/skills/`:

@@ -16,6 +16,26 @@ final class RecallSelectionEventParser
     }
 
     /**
+     * The events one `recall-selections.jsonl` line holds: one for a schema 1.0 event, every event of the
+     * compilation for a schema 2.0 compilation record.
+     *
+     * @param array<string, mixed> $record
+     * @return list<RecallSelectionEvent>
+     */
+    public function parseLine(array $record, string $file, ?int $line = null): array
+    {
+        if (!RecallCompilationRecord::isCompilation($record)) {
+            return [$this->parse($record, $file, $line)];
+        }
+        $this->redactionGuard->assertSafeValue($record, $file, $line, null);
+
+        return array_map(
+            fn (array $event): RecallSelectionEvent => $this->parse($event, $file, $line),
+            RecallCompilationRecord::expand($record, $file, $line),
+        );
+    }
+
+    /**
      * @param array<string, mixed> $record
      */
     public function parse(array $record, string $file, ?int $line = null): RecallSelectionEvent

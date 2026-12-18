@@ -23,17 +23,18 @@ final class RecallSelectionEventRepository
         $ids = [];
         $compilationGuidance = [];
         foreach ($records as $index => $record) {
-            $event = $this->parser->parse($record, $path, $index + 1);
-            if (isset($ids[$event->id])) {
-                throw new ValidationException($path, $index + 1, $event->id, 'duplicate recall selection event ID');
+            foreach ($this->parser->parseLine($record, $path, $index + 1) as $event) {
+                if (isset($ids[$event->id])) {
+                    throw new ValidationException($path, $index + 1, $event->id, 'duplicate recall selection event ID');
+                }
+                $key = $event->compilationId . "\0" . $event->guidanceId;
+                if (isset($compilationGuidance[$key])) {
+                    throw new ValidationException($path, $index + 1, $event->id, 'duplicate recall selection for compilation and guidance');
+                }
+                $ids[$event->id] = true;
+                $compilationGuidance[$key] = true;
+                $events[] = $event;
             }
-            $key = $event->compilationId . "\0" . $event->guidanceId;
-            if (isset($compilationGuidance[$key])) {
-                throw new ValidationException($path, $index + 1, $event->id, 'duplicate recall selection for compilation and guidance');
-            }
-            $ids[$event->id] = true;
-            $compilationGuidance[$key] = true;
-            $events[] = $event;
         }
         // Natural order: the daily sequence grows past 999 (`.1000` must sort after `.999`).
         usort($events, static fn(RecallSelectionEvent $a, RecallSelectionEvent $b) => strnatcmp($a->id, $b->id));

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- `history/recall-selections.jsonl` may hold one schema 2.0 `recall-compilation` record per Recall compilation instead of one line per selection event (#260). The record stores the compilation's shared data once, its selected guidance in full, and its excluded guidance as guidance ID to event ID, grouped by exclusion reason and guidance type. Readers expand it into the schema 1.0 events it stands for, so schema 1.0 lines still read as before, both shapes may share one file, and every event ID stays citable.
+- `agent-learning history-compact [--dry-run]` rewrites existing per-event lines into compilation records (#260). It moves only events dated before yesterday (UTC), writes only when every event and the guidance usage projection stay identical, takes the event history lock, replaces the file atomically, and changes nothing on a second run. Run `history-rebuild` afterwards; `history-status` reports the compact projections stale until then.
+
 ## [0.26.5] - 2026-12-18
 
 ### Changed
