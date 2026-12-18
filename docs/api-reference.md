@@ -49,7 +49,9 @@ The package codebase is organized under the `voku\AgentLearning` namespace in th
 * [FindingRepository](../src/FindingRepository.php): Loads validated findings from root directories.
 * [LearningNoteRepository](../src/LearningNoteRepository.php): Owns private LearningNote persistence and active/retired state; consumers should prefer the service/projection boundary.
 * [ProposalRepository](../src/ProposalRepository.php): Loads proposals under different lifecycle folders.
-* [RecallSelectionEventRepository](../src/RecallSelectionEventRepository.php): Loads immutable recall-selection JSONL events produced by `voku/agent-recall-compiler`.
+* [RecallSelectionEventRepository](../src/RecallSelectionEventRepository.php): Loads immutable recall-selection JSONL events produced by `voku/agent-recall-compiler`, expanding schema 2.0 compilation records into their events.
+* [RecallCompilationRecord](../src/RecallCompilationRecord.php): Builds and expands the schema 2.0 record that stores one Recall compilation on one line.
+* [SelectionHistoryCompactor](../src/SelectionHistoryCompactor.php): Rewrites the selection history into compilation records under the event history lock, atomically and only when every event and the usage projection stay identical; returns a [SelectionHistoryCompaction](../src/SelectionHistoryCompaction.php).
 * [GuidanceOutcomeEventRepository](../src/GuidanceOutcomeEventRepository.php): Loads immutable per-guidance outcome JSONL events.
 
 ### Validators

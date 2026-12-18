@@ -40,6 +40,7 @@ final class Cli
             'guidance-consistency' => $this->guidanceConsistencyCommand(...),
             'history-rebuild' => $this->historyRebuildCommand(...),
             'history-status' => $this->historyStatusCommand(...),
+            'history-compact' => $this->historyCompactCommand(...),
             'lineage-rebuild' => $this->lineageRebuildCommand(...),
             'backlog' => $this->backlogCommand(...),
             'proposal-queue' => $this->proposalQueueCommand(...),
@@ -316,6 +317,51 @@ final class Cli
             $projection->compressionRatio() === null ? 'n/a' : number_format($projection->compressionRatio(), 3, '.', ''),
             $projection->inputDigest,
         ));
+
+        return 0;
+    }
+
+    /**
+     * Rewrite the recall selection history into one record per compilation (#260).
+     *
+     * Explicit only: no recall or writer does this on its own. Nothing is written unless the
+     * compacted file gives back every event and the same guidance usage projection.
+     *
+     * @param list<string> $tokens
+     */
+    private function historyCompactCommand(array $tokens): int
+    {
+        $parsed = $this->parseOptions($tokens);
+        $root = $this->pathResolver->resolve($this->stringOption($parsed['options'], 'root'));
+        $dryRun = $this->boolOption($parsed['options'], 'dry-run');
+        $result = (new SelectionHistoryCompactor())->compact($root, !$dryRun);
+
+        if (!$result->changed()) {
+            $this->write(sprintf(
+                "Selection history unchanged: nothing to compact (events=%d lines=%d bytes=%d).\n",
+                $result->events,
+                $result->linesBefore,
+                $result->bytesBefore,
+            ));
+
+            return 0;
+        }
+        $this->write(sprintf(
+            "Selection history %s: compilations=%d events=%d/%d lines=%d->%d bytes=%d->%d saved=%d (%s%%). Every event and the guidance usage projection are unchanged.\n",
+            $dryRun ? 'previewed, nothing written' : 'compacted',
+            $result->compilations,
+            $result->compactedEvents,
+            $result->events,
+            $result->linesBefore,
+            $result->linesAfter,
+            $result->bytesBefore,
+            $result->bytesAfter,
+            $result->savedBytes(),
+            number_format(100 * $result->savedBytes() / max(1, $result->bytesBefore), 1, '.', ''),
+        ));
+        if (!$dryRun) {
+            $this->write("Run history-rebuild to refresh the compact projections; history-status reports them stale until then.\n");
+        }
 
         return 0;
     }
@@ -1512,6 +1558,7 @@ final class Cli
             . "  dream                Audit immutable evidence and render a deterministic guidance-maintenance review queue.\n"
             . "  history-rebuild      Explicitly write compact active-guidance and chronicle projections.\n"
             . "  history-status       Fail when compact history projections are missing, corrupt, or stale.\n"
+            . "  history-compact      Store history/recall-selections.jsonl as one record per compilation, without losing an event (--dry-run previews).\n"
             . "  backlog              List validated findings not yet consolidated; exits non-zero while any remain.\n"
             . "  proposal-queue       List candidate/approved proposals with deterministic review facts; read-only, never recommends.\n"
             . "  finding-queue        List backlog findings with deterministic review facts; read-only, never recommends.\n"

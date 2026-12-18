@@ -28,7 +28,12 @@ vendor/bin/agent-learning dream --root=infra/doc/agent-learning --report=.agent-
 # Rebuild compact history projections (active-guidance and chronicle)
 vendor/bin/agent-learning history-rebuild --root=infra/doc/agent-learning
 vendor/bin/agent-learning history-status --root=infra/doc/agent-learning
+
+# Store the selection history as one record per Recall compilation (preview the saving first)
+vendor/bin/agent-learning history-compact --root=infra/doc/agent-learning --dry-run
 ```
+
+`history-compact` keeps every selection event and its ID; see [Compact selection history](guidance-evaluation.md#compact-selection-history).
 
 Consolidation, constraints and usage evaluation:
 
