@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.26.4] - 2026-12-18
+
 ### Fixed
 
 - `agent-learning <command> --help` (or `-h`) for a known command now prints the usage and exits 0 without running the command (#255). Before, `proposal-reanchor --help` and `finding-create --help` failed with exit 1, and `validate --help` ran the validation. `help`, `--help`, `-h` and unknown commands behave as before.
