@@ -17,7 +17,6 @@ Use this skill when repeated learning should become an executable check. The poi
 
 ```bash
 vendor/bin/agent-learning constraint-export \
-  --root infra/doc/agent-learning \
   --proposal proposal.2026-06-15.001
 ```
 
@@ -33,7 +32,6 @@ vendor/bin/agent-learning constraint-export \
 ```bash
 : "${VALIDATION_JSON:?Set VALIDATION_JSON to an existing reviewed validation report}"
 vendor/bin/agent-learning constraint-loop \
-  --root infra/doc/agent-learning \
   proposal.2026-06-15.001 \
   --by agent \
   --commit working-tree \

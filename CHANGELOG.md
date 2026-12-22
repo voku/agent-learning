@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `agent-learning-consumer` no longer contradicts the agent-loop skills that a host installs next to it (voku/agent-loop#1868). It told agents to create validated Findings themselves, while agent-loop forbids an agent to validate a Finding. The skill now captures a candidate and records the validation a human confirmed; `finding-create` is for a conclusion a human has already confirmed.
+- `agent-learning-consumer` and `agent-hard-constraint-author` no longer pass `--root infra/doc/agent-learning` in their commands. Without `--root` the CLI finds the configured learning root or `.agent-loop/learning`, so an agent no longer looks for, or creates, a second root.
+
 ## [0.27.0] - 2026-12-18
 
 ### Added
