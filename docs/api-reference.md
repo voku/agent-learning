@@ -59,7 +59,7 @@ The package codebase is organized under the `voku\AgentLearning` namespace in th
 * [ProposalValidator](../src/ProposalValidator.php): Validates proposal mutations, targets, actions, and references.
 * [EvidenceValidator](../src/EvidenceValidator.php): Inspects list of evidence objects to ensure required fields for each type exist.
 * [JsonlValidator](../src/JsonlValidator.php): Parses and validates JSON Lines log formats.
-* [RedactionGuard](../src/RedactionGuard.php): Scans all content for credentials, secrets, or sensitive configuration keys to prevent accidental leaks.
+* [RedactionGuard](../src/RedactionGuard.php): Refuses a value that assigns a password, token or API key in one of the forms listed in [Record formats](record-formats.md#redaction-constraints). It is not a secret scanner.
 * [DecisionHistoryValidator](../src/DecisionHistoryValidator.php): Validates log consistency of the decision history.
 * [ConstraintPromotionValidator](../src/ConstraintPromotionValidator.php): Validates that constraint proposals come from confirmed findings and contain explicit promotion-gate evidence.
 * [ConstraintManifestActivator](../src/ConstraintManifestActivator.php): Writes the active manifest consumed by recall tooling after an approved or applied constraint rule exists in the project.

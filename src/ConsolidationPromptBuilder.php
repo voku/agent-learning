@@ -26,6 +26,8 @@ final class ConsolidationPromptBuilder
         try {
             $arrayData = $this->preparePromptData($input->toArray());
             $jsonData = json_encode($arrayData, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            // Checked before they are JSON in the prompt: there a line break is `\n`, and `password=x` after it looks like a name.
+            $this->redactionGuard->assertSafeValue($arrayData, 'consolidation-prompt');
         } catch (\JsonException $e) {
             throw new ValidationException('', null, null, 'malformed UTF-8 or JSON error: ' . $e->getMessage());
         }
