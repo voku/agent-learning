@@ -76,6 +76,7 @@ final class RedactionGuardTest extends TestCase
             'rg "\bpassword=" src',
             'rg "\npassword=" src',
             'CACHE_KEY=abc',
+            "return \$valid\n    ? self::API_TOKEN\n    : null;",
             '{"token": "..."}',
             '{"token": 5, "password": null, "api_key": {"type": "string"}}',
         ];
@@ -83,6 +84,7 @@ final class RedactionGuardTest extends TestCase
             yield 'text ' . $text => [$text];
             yield 'record text ' . $text => [['note' => "first\n" . $text]];
         }
+        yield 'record text with a keyword at the end of a line' => [['note' => "return \$valid\n    ? \$token\n    : null;\n\nReset a password\n================"]];
         yield 'record key without a literal text' => [['token' => 5, 'password' => null, 'api_key' => '']];
     }
 

@@ -74,7 +74,7 @@ Relative paths in `config.json` are resolved from the learning root. CLI options
 ### Redaction Constraints
 [RedactionGuard](../src/RedactionGuard.php) refuses a value with a validation exception; it never changes or masks one. It checks Findings, Proposals, decision history and guidance events whenever they are validated, so also those already stored, a LearningNote when it is written, the consolidation result, the guidance files given to `prepare`, and the prompt `prepare` builds. It looks for three forms in a text, or in every name and text of a record:
 
-- A credential keyword (`password`, `token`, `api_key`/`api-key`/`apikey`, `ms-Mcs-AdmPwd`, in any case, but not directly after or before a letter, a digit or an underscore, as in `tokens` or `csrf_token`), then `=` or `:` and any value, a placeholder too: `password = x`, `token: ...`.
+- A credential keyword (`password`, `token`, `api_key`/`api-key`/`apikey`, `ms-Mcs-AdmPwd`, in any case, but not directly after or before a letter, a digit or an underscore, as in `tokens` or `csrf_token`), then `=` or `:`, in a record on the same line, and any value, a placeholder too: `password = x`, `token: ...`.
 - An environment variable, recognized by a name that ends in upper-case `_PASSWORD`, `_TOKEN`, `_SECRET`, `_API_KEY`/`_APIKEY`, `_SECRET_KEY` or `_ACCESS_KEY`, then `=` or `:` and a literal value on the same line: `DB_PASSWORD=x`, `OPENAI_API_KEY: "x"`.
 - A JSON field whose whole key is such a keyword or variable, with a literal string value: `{"token": "x"}`. This covers the fields of the record itself and JSON inside a text.
 

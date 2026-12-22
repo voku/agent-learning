@@ -15,9 +15,12 @@ final class RedactionGuard
      * Three forms in a text: `password = x`, `DB_PASSWORD=x` and `"token":"x"`. The last two need a literal value, one
      * that starts with a letter or a digit, so an empty value, a reference (`$TOKEN`) and a placeholder (`<token>`,
      * `...`) pass. The quantifiers are possessive, so that a long run of spaces cannot exhaust PCRE.
+     *
+     * `%s` is the space allowed after a keyword. In a record that is no line break, because `? $token` with `: null` on
+     * the next line is ordinary code.
      */
-    private const string SECRET_PATTERN = '/(?<![a-z0-9_])(?:' . self::KEYWORDS . ')\s*+[=:]\s*+\S'
-        . '|' . self::VARIABLE_ENDING . '\s*+[=:]\h*+(?:\\\\*+["\'])?[a-z0-9]'
+    private const string SECRET_PATTERN = '/(?<![a-z0-9_])(?:' . self::KEYWORDS . ')%s*+[=:]\s*+\S'
+        . '|' . self::VARIABLE_ENDING . '\h*+[=:]\h*+(?:\\\\*+["\'])?[a-z0-9]'
         . '|(?:"(?:' . self::KEYWORDS . ')|' . self::VARIABLE_ENDING . ')\\\\*+"\s*+:\s*+\\\\*+"[a-z0-9]/i';
 
     private const string FIELD_NAME_PATTERN = '/(?:\A(?:' . self::KEYWORDS . ')|' . self::VARIABLE_ENDING . ')\z/i';
@@ -27,15 +30,15 @@ final class RedactionGuard
      */
     public function assertSafeValue(array|string $value, string $file, ?int $line = null, ?string $recordId = null): void
     {
-        if (is_string($value) ? $this->hasSecret($value) : $this->hasSecretField($this->asStored($value))) {
+        if (is_string($value) ? $this->hasSecret($value, '\s') : $this->hasSecretField($this->asStored($value))) {
             throw new ValidationException($file, $line, $recordId, 'sensitive-data match');
         }
     }
 
-    private function hasSecret(string $text): bool
+    private function hasSecret(string $text, string $space = '\h'): bool
     {
         // Not `=== 1`: a text that PCRE cannot check is not safe.
-        return preg_match(self::SECRET_PATTERN, $text) !== 0;
+        return preg_match(sprintf(self::SECRET_PATTERN, $space), $text) !== 0;
     }
 
     /** @param array<array-key, mixed> $fields */
