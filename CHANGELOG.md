@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-22
+
 ### Fixed
 
 - `agent-learning-consumer` no longer contradicts the agent-loop skills that a host installs next to it (voku/agent-loop#1868). It told agents to create validated Findings themselves, while agent-loop forbids an agent to validate a Finding. The skill now captures a candidate and records the validation a human confirmed; `finding-create` is for a conclusion a human has already confirmed.
