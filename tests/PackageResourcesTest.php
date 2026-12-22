@@ -32,6 +32,20 @@ final class PackageResourcesTest extends TestCase
         }
     }
 
+    /** A host installs these skills next to its own: neither may name a second root or let an agent validate its own Finding. */
+    public function testConsumerSkillsLeaveTheRootToTheCliAndValidationToAHuman(): void
+    {
+        foreach (PackageResources::consumerSkills() as $id => $path) {
+            $skill = file_get_contents($path . '/SKILL.md');
+            self::assertIsString($skill);
+            self::assertStringNotContainsString('infra/doc/agent-learning', $skill, $id);
+        }
+
+        $consumer = (string) file_get_contents(PackageResources::consumerSkills()['agent-learning-consumer'] . '/SKILL.md');
+        self::assertStringContainsString('Never validate your own Finding.', $consumer);
+        self::assertStringContainsString('never create a second one', $consumer);
+    }
+
     public function testMaintainerSkillsExistAndHaveSkillMd(): void
     {
         $skills = PackageResources::maintainerSkills();
