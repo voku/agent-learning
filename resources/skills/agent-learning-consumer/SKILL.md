@@ -11,7 +11,7 @@ Use this skill when a project wants to run `voku/agent-learning` locally. The go
 
 ## Fast Path
 
-1. Use the project's one learning root. Without `--root` the commands take the `paths.learning_root` of `.agent-loop/init.json`, else `.agent-loop/learning`, looking from the current directory upwards; pass `--root <path>` only for a project that keeps it elsewhere. Look for an existing root before you create `.agent-loop/learning`, and never create a second one.
+1. Use the one learning root of the project. Without `--root` the commands take the learning root that the agent-loop settings of the project name, else `.agent-loop/learning`, looking from the current directory upwards; pass `--root <path>` only for a project that keeps it elsewhere. Look for an existing root before you create `.agent-loop/learning`, and never create a second one.
 2. Add config.json when the project layout is not obvious or generated constraints need project-relative paths. Use the [maintained configuration example](https://github.com/voku/agent-learning/blob/main/examples/agent-learning/config.json) as the source of truth; adapt `project_root` and other paths to the actual consuming repository. Do not copy example defaults blindly.
 
 3. Capture raw experience as a candidate Finding with `finding-capture`. A candidate becomes valid through a human: ask them to confirm the conclusion, then record it with `finding-transition <id> validated --by <human> --conclusion "<what they confirmed>"`. Never validate your own Finding. Add `--session <id>` when a host binds Findings to its run. When a human has already confirmed the conclusion, `finding-create` (or the typed `FindingCreator` owner API from PHP hosts) writes the validated Finding in one step. Never hand-write the package storage schema.
@@ -39,7 +39,7 @@ Use this skill when a project wants to run `voku/agent-learning` locally. The go
 ## Commands
 
 ```bash
-# A lesson nobody has confirmed yet: a candidate, then the human's decision.
+# A lesson nobody has confirmed yet: a candidate, then the decision of a human.
 vendor/bin/agent-learning finding-capture \
   --task PROJECT-123 \
   --by agent \
