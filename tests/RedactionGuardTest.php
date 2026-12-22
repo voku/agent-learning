@@ -33,6 +33,8 @@ final class RedactionGuardTest extends TestCase
             '„password=x“',
             "\u{2028}token=x",
             "\fapi_key=x",
+            "DB_PASSWORD=\tx",
+            "{\"token\":\t\"x\"}",
         ];
         foreach ($texts as $text) {
             yield 'text ' . $text => [$text];
@@ -42,6 +44,8 @@ final class RedactionGuardTest extends TestCase
         yield 'record key' => [['note' => 'x', 'token' => 'abc']];
         yield 'after very long white space' => ['A_TOKEN=' . str_repeat(' ', 1_500_000) . '$ password=x'];
         yield 'after a very long word' => [['note' => str_repeat('a', 1_100_000), 'other' => 'password=x']];
+        yield 'text at the end of a field' => [['note' => 'password=']];
+        yield 'record name' => [['password=x' => 1]];
         yield 'nested record key' => [['env' => [['DB_PASSWORD' => 'abc']]]];
     }
 
@@ -70,6 +74,7 @@ final class RedactionGuardTest extends TestCase
             'self::DB_PASSWORD => 1',
             'App\Auth\RToken: a value object',
             'rg "\bpassword=" src',
+            'rg "\npassword=" src',
             'CACHE_KEY=abc',
             '{"token": "..."}',
             '{"token": 5, "password": null, "api_key": {"type": "string"}}',

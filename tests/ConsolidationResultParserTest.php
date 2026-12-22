@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace voku\AgentLearning\Tests;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use voku\AgentLearning\ConsolidationResultParser;
 use voku\AgentLearning\ValidationException;
@@ -88,6 +89,17 @@ final class ConsolidationResultParserTest extends TestCase
         $reply = "```\n{\"action\": \"ADD\"}\n```\nIt was not a ```json block.";
 
         self::assertSame(['action' => 'ADD'], (new ConsolidationResultParser())->parse($reply));
+    }
+
+    /** In its own process, because PHP keeps the patterns that it compiled with pcre.jit on. */
+    #[RunInSeparateProcess]
+    public function testALongTextWithManyEscapesIsReadWithoutJit(): void
+    {
+        ini_set('pcre.jit', '0');
+        ini_set('pcre.backtrack_limit', '1000000');
+        $result = ['action' => 'ADD', 'new' => str_repeat("\n", 600_000)];
+
+        self::assertSame($result, (new ConsolidationResultParser())->parse(json_encode($result, JSON_THROW_ON_ERROR)));
     }
 
     /** @return iterable<string, array{string, string}> */

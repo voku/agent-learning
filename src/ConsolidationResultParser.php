@@ -86,19 +86,21 @@ final class ConsolidationResultParser
      */
     private function assertUniqueKeys(string $json): void
     {
-        if (preg_match_all('/[{}\[\]]|("(?:[^"\\\\]++|\\\\.)*+")(\s*+:)?/', $json, $tokens, PREG_SET_ORDER) === false) {
+        // Without escapes a string is one run of characters, so its length cannot exhaust PCRE. All offsets stay the same.
+        $plain = preg_replace('/\\\\./s', '__', $json);
+        if ($plain === null || preg_match_all('/[{}\[\]]|("[^"]*+")(\s*+:)?/', $plain, $tokens, PREG_SET_ORDER | PREG_OFFSET_CAPTURE) === false) {
             throw new ValidationException('', null, null, 'cannot check consolidation result for duplicate keys');
         }
 
         $keysByDepth = [];
         $depth = 0;
         foreach ($tokens as $token) {
-            if ($token[0] === '{' || $token[0] === '[') {
+            if ($token[0][0] === '{' || $token[0][0] === '[') {
                 $keysByDepth[++$depth] = [];
-            } elseif ($token[0] === '}' || $token[0] === ']') {
+            } elseif ($token[0][0] === '}' || $token[0][0] === ']') {
                 --$depth;
             } elseif (isset($token[1], $token[2])) {
-                $key = json_decode($token[1], true, 512, JSON_THROW_ON_ERROR);
+                $key = json_decode(substr($json, $token[1][1], strlen($token[1][0])), true, 512, JSON_THROW_ON_ERROR);
                 if (isset($keysByDepth[$depth][$key])) {
                     throw new ValidationException('', null, null, 'duplicate key in consolidation result: ' . $key);
                 }

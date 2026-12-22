@@ -53,6 +53,16 @@ final class ConsolidationPromptBuilderTest extends TestCase
         self::assertStringContainsString('nothing here activates a rule', $prompt);
     }
 
+    public function testRefusesASecretOnALaterLineOfARecord(): void
+    {
+        $outcome = ['id' => 'outcome-1', 'task_id' => 'T-1', 'note' => "Connect with:\nhost=db.local\npassword=hunter2\n"];
+        $input = new ConsolidationInput(new FindingSelection([], [], [], null, null), [], [], [], [$outcome]);
+
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('consolidation-prompt: sensitive-data match');
+        (new ConsolidationPromptBuilder())->build($input);
+    }
+
     public function testFailsOnPromptInjectionWithSecrets(): void
     {
         $selection = new FindingSelection([], [], [], null, null);
