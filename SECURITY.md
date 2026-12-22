@@ -8,9 +8,14 @@ report includes vulnerability or exploit details.
 
 ## What this package does to stay safe by default
 
-- **Redaction and Sensitivity**: Findings and proposals enforce sensitivity
-  levels and sanitization to prevent sensitive repository or personal data
-  from leaking into learning artifacts or operational prompts.
+- **Redaction**: Findings, proposals, learning notes and the consolidation
+  prompt are refused when they assign a password, token or API key in one of
+  the forms listed in `docs/record-formats.md`. This is not a secret scanner:
+  other secrets and personal data pass, so review records before you commit
+  them.
+- **Sensitivity is a label**: the `sensitivity` of a finding is free text that
+  a person or agent supplies. It is stored as given, and no code checks it or
+  withholds a finding because of it. Proposals have no such field.
 - **Path Traversal Protection**: Finding IDs and proposal filenames are validated
   strictly against collision-resistant alphanumeric patterns before resolving
   filesystem paths.

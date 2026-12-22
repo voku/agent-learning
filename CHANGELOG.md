@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `proposal-import` no longer refuses a consolidation result as "malformed JSON" because one of its strings contains a code fence, as guidance wording often does. A reply that is JSON is read as it is, and a reply in a Markdown code fence is read up to its own closing fence, also when that fence has more than three backticks.
+- `proposal-import` refuses a consolidation result that has the same key twice in one object, at any level. Before, the last value won silently, so `"action": "NO_DURABLE_LEARNING"` followed by `"action": "ADD"` was imported as an ADD.
+- The redaction guard also refuses environment variables such as `DB_PASSWORD=x` and `OPENAI_API_KEY: "x"`, JSON fields such as `{"token": "x"}`, including the fields of a record itself, and an assignment such as `password=x` at the start of a later line in a record's text or after a character such as `„`. These passed before. The guard also runs on existing records, so `validate` now refuses a stored record with such a value. An empty value, a reference such as `$KEY` or `${{ github.token }}`, a placeholder such as `<key>` or `...`, and a JSON number such as `{"token": 5}` still pass in these forms, but not after a plain `password=` or `token:`, as before.
+
+### Documentation
+
+- `docs/record-formats.md` lists exactly what the redaction guard refuses and says that it is not a secret scanner.
+- `SECURITY.md` no longer says that findings and proposals enforce sensitivity levels. The `sensitivity` of a finding is a label that no code checks, and proposals have none.
+
 ## [0.27.1] - 2026-12-22
 
 ### Fixed
