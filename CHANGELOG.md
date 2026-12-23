@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.27.2] - 2026-12-23
+
 ### Fixed
 
 - `proposal-import` no longer refuses a consolidation result as "malformed JSON" because one of its strings contains a code fence, as guidance wording often does. A reply that is JSON is read as it is, and a reply in a Markdown code fence is read up to its own closing fence, also when that fence has more than three backticks.
