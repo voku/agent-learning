@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `LearningCatalog::openValidatedFindings()` returns the validated Findings that are still open, so that a consumer can offer them to a later task. It leaves out Findings that a LearningNote (active or retired) or a decided Proposal cites, that a confirmed Finding supersedes, that are classified `IGNORE` or `NO_DURABLE_LEARNING`, or that are about another package. It reads Proposals through the new `ProposalRepository::loadRecorded()`, which does not prove applied targets again, so an edited guidance file does not stop it. `Catalog\FindingProjection` gained `confidence`, `validatedAt` and `toArray()`.
+
 ### Fixed
 
 - `precedentsForTask()` finds the LearningNotes on paths inside a directory that the task names. A task planned for `src/Workflow` got a note scoped to `src/` or `src/Workflow`, but not one scoped to `src/Workflow/Gate.php`, although the task may change that file. Such notes only use the places that the other matches leave below the limit. A note inside the directory whose evidence file is missing now blocks a Recall compile for that directory, as it already did for a task that names the file. Recall prints such a note with a version newer than 0.31.5.

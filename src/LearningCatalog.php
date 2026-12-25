@@ -41,7 +41,8 @@ final readonly class LearningCatalog
      * once, the answers cannot disagree with each other, and a later change is
      * seen by the next snapshot, never by this one. The active LearningNotes that
      * overview() consults are captured at the same moment. corpusAnalytics() is a
-     * separate analysis and always reads the current root.
+     * separate analysis and openValidatedFindings() a separate read; both always
+     * read the current root.
      */
     public function snapshot(): self
     {
@@ -141,6 +142,62 @@ final readonly class LearningCatalog
         );
 
         return $findings;
+    }
+
+    /**
+     * Validated Findings that are still open: no LearningNote, active or retired, cites them, no Proposal beyond
+     * the candidate stage does, and no other Finding that was confirmed supersedes them. Findings classified as
+     * nothing to keep, or about another package, are left out as well. The rule compares recorded IDs, so a second
+     * Finding with the lesson of a note is open until a note cites it.
+     *
+     * The conclusion was confirmed at validatedAt. Nothing checks it against the current source again, so a
+     * reader must present it as an observation from that time.
+     *
+     * It reads Findings, Proposals and LearningNotes, always from the current root. Neither the event history nor
+     * a guidance file that was edited after a Proposal was applied can stop this read.
+     *
+     * @return list<FindingProjection> ordered by ID
+     */
+    public function openValidatedFindings(): array
+    {
+        $findingsById = (new FindingRepository($this->taskIdPattern === null ? new FindingValidator() : new FindingValidator(taskIdPattern: $this->taskIdPattern)))->loadAll($this->root);
+        $proposalsById = (new ProposalRepository())->loadRecorded($this->root);
+        $settled = [];
+        foreach ((new LearningNoteRepository())->loadAll($this->root) as $note) {
+            $settled += array_fill_keys($note->sourceFindings, true);
+        }
+        foreach ($proposalsById as $proposal) {
+            if ($proposal->status !== ProposalStatus::CANDIDATE) {
+                $settled += array_fill_keys($proposal->sourceFindings, true);
+            }
+        }
+        foreach ($findingsById as $finding) {
+            // A confirmed correction still counts after it was settled itself, for example archived.
+            if ($finding->validationStatus !== 'validated' || $finding->status === FindingStatus::REJECTED) {
+                continue;
+            }
+            foreach ((array) ($finding->raw['supersedes_findings'] ?? []) as $supersededId) {
+                if (is_string($supersededId)) {
+                    $settled[$supersededId] = true;
+                }
+            }
+        }
+
+        $open = [];
+        foreach ($findingsById as $finding) {
+            if (
+                $finding->status !== FindingStatus::VALIDATED
+                || isset($settled[$finding->id])
+                || $finding->targetPackage !== null
+                || in_array($finding->classification, [LearningClassification::IGNORE, LearningClassification::NO_DURABLE_LEARNING], true)
+            ) {
+                continue;
+            }
+            $open[] = $this->findingProjection($finding, $proposalsById);
+        }
+        usort($open, static fn (FindingProjection $left, FindingProjection $right): int => $left->id <=> $right->id);
+
+        return $open;
     }
 
     /** @return list<ProposalProjection> */

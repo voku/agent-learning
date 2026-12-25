@@ -15,6 +15,16 @@ A **Finding** represents a single raw experience or observation captured from a 
 
 `ADD_LEARNING_NOTE` is the default durable capture. `CREATE_SKILL` should be rare; prefer `UPDATE_SKILL` when an existing skill already owns the behavior. `IGNORE` is valid for praise, vague reflection, one-off details, and already-covered guidance.
 
+A validated Finding is *open* until one of these is recorded:
+
+* a LearningNote cites it, also a retired one;
+* a Proposal that cites it is decided, whatever the decision;
+* it is classified `IGNORE` (`finding-classify <id> IGNORE`) or `NO_DURABLE_LEARNING`, which also needs a pattern key and a validation case;
+* it leaves the status `validated`, for example with `finding-transition <id> superseded --by <name> --reason <text>` or the same with `archived`;
+* a confirmed Finding names it in the record field `supersedes_findings`. No command writes that field, so use the transition above.
+
+A Finding about another package (`target_package`) is never open here. `LearningCatalog::openValidatedFindings()` lists the open ones, and `voku/agent-recall-compiler` may offer those whose scope names the paths of a task as observations from the time they were confirmed. Nothing checks their conclusion against the current source again.
+
 ## LearningNotes
 A **LearningNote** is a durable, evidence-backed solved-case precedent derived from validated Findings classified `ADD_LEARNING_NOTE`. It preserves useful context such as what happened, what failed, why the resolution worked, and when the lesson does or does not apply without promoting one case into active project guidance.
 
