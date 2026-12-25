@@ -8,11 +8,11 @@ namespace voku\AgentLearning;
  * Flags a Finding scope that names only individual files.
  *
  * A LearningNote inherits its scope from its source Findings, and Recall
- * selects a note only for tasks whose files fall inside that scope. A lesson
- * about how to change a decision that is scoped to the files of the incident
- * where it was observed cannot reach the next change to that decision in a
- * sibling file (agent-learning#203). The advisory is non-blocking: many
- * lessons really are file-specific.
+ * selects a note only for tasks whose files fall inside that scope, or that
+ * name a directory above it. A lesson about how to change a decision that is
+ * scoped to the files of the incident where it was observed cannot reach the
+ * next change to that decision in a sibling file (agent-learning#203). The
+ * advisory is non-blocking: many lessons really are file-specific.
  */
 final class FindingScopeAdvisor
 {

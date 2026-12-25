@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `precedentsForTask()` finds the LearningNotes on paths inside a directory that the task names. A task planned for `src/Workflow` got a note scoped to `src/` or `src/Workflow`, but not one scoped to `src/Workflow/Gate.php`, although the task may change that file. Such notes only use the places that the other matches leave below the limit. A note inside the directory whose evidence file is missing now blocks a Recall compile for that directory, as it already did for a task that names the file. Recall prints such a note with a version newer than 0.31.5.
+
 ## [0.27.2] - 2026-12-23
 
 ### Fixed
