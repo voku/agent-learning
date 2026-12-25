@@ -2,13 +2,21 @@
 
 ## [Unreleased]
 
+## [0.27.3] - 2026-12-25
+
 ### Added
 
-- `LearningCatalog::openValidatedFindings()` returns the validated Findings that are still open, so that a consumer can offer them to a later task. It leaves out Findings that a LearningNote (active or retired) or a decided Proposal cites, that a confirmed Finding supersedes, that are classified `IGNORE` or `NO_DURABLE_LEARNING`, or that are about another package. It reads Proposals through the new `ProposalRepository::loadRecorded()`, which does not prove applied targets again, so an edited guidance file does not stop it. `Catalog\FindingProjection` gained `confidence`, `validatedAt` and `toArray()`.
+- `LearningCatalog::openValidatedFindings()` returns the validated Findings that are still open, so that a consumer can offer them to a later task. It leaves out Findings that a LearningNote (active or retired) or a decided Proposal cites, that a confirmed Finding supersedes, that are classified `IGNORE` or `NO_DURABLE_LEARNING`, or that are about another package. It reads Proposals through the new `ProposalRepository::loadRecorded()`, which does not prove applied targets again, so an edited guidance file does not stop it. `Catalog\FindingProjection` gained `confidence`, `validatedAt` and `toArray()`. Recall 0.31.5 does not read open Findings yet; a newer version does.
+
+### Changed
+
+- The `agent-learning-consumer` skill and the `scope_names_only_files` message of `finding-create` say which tasks get a LearningNote and which get an open Finding. If agent-loop installed the skill in your project, it reports the copy as stale until you run `agent-loop setup install-assets --agent=<agent>`.
 
 ### Fixed
 
-- `precedentsForTask()` finds the LearningNotes on paths inside a directory that the task names. A task planned for `src/Workflow` got a note scoped to `src/` or `src/Workflow`, but not one scoped to `src/Workflow/Gate.php`, although the task may change that file. Such notes only use the places that the other matches leave below the limit. A note inside the directory whose evidence file is missing now blocks a Recall compile for that directory, as it already did for a task that names the file. Recall prints such a note with a version newer than 0.31.5.
+- `precedentsForTask()` finds the LearningNotes on paths inside a directory that the task names. A task planned for `src/Workflow` got a note scoped to `src/` or `src/Workflow`, but not one scoped to `src/Workflow/Gate.php`, although the task may change that file. Such notes only use the places that the other matches leave below the limit of the call (`$maximumRelatedIdentities`). Recall prints such a note with a version newer than 0.31.5.
+
+  **Please note:** a note inside the directory whose evidence file is missing now blocks a Recall compile for that directory, as it already did for a task that names the file. `agent-learning-note status` lists such notes as `source_missing`, and `agent-learning-note review <note-id>` names the file. If the file only moved and is unchanged, `reanchor` the note to its new path. Otherwise publish new evidence for the note and then remove the old path with `drop-evidence`. Retire the note only when its lesson no longer applies: after that, neither the note nor its Finding reaches a task.
 
 ## [0.27.2] - 2026-12-23
 
