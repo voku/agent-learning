@@ -89,7 +89,7 @@ agent / human observation
 durable guidance (MEMORY.md, skill, hard constraint) or a LearningNote precedent
 ```
 
-[`voku/agent-recall-compiler`](https://github.com/voku/agent-recall-compiler) reads approved guidance and LearningNotes as task context; workflow hosts such as [`voku/agent-loop`](https://github.com/voku/agent-loop) decide when a Learning transition is requested. Details: [Concepts](docs/concepts.md).
+[`voku/agent-recall-compiler`](https://github.com/voku/agent-recall-compiler) reads approved guidance, LearningNotes and open validated Findings as task context; workflow hosts such as [`voku/agent-loop`](https://github.com/voku/agent-loop) decide when a Learning transition is requested. Details: [Concepts](docs/concepts.md).
 
 ## Documentation
 

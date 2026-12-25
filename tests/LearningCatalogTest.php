@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace voku\AgentLearning\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use voku\AgentLearning\Catalog\FindingProjection;
 use voku\AgentLearning\GuidanceType;
 use voku\AgentLearning\LearningCatalog;
 use voku\AgentLearning\LearningNoteContent;
 use voku\AgentLearning\LearningNoteDraft;
 use voku\AgentLearning\LearningNoteService;
+use voku\AgentLearning\ProposalStatus;
+use voku\AgentLearning\ValidationException;
 
 final class LearningCatalogTest extends TestCase
 {
@@ -236,6 +240,163 @@ final class LearningCatalogTest extends TestCase
         self::assertSame([], $candidateProposals);
     }
 
+    public function testOpenValidatedFindingsLeavesOutLessonsThatWereAlreadySettled(): void
+    {
+        $base = sys_get_temp_dir() . '/learning-catalog-open-' . bin2hex(random_bytes(6));
+        $root = $base . '/learning';
+
+        try {
+            $this->writeFinding($root, 1, 'open');
+            $this->writeFinding($root, 2, 'noted');
+            $this->writeFinding($root, 3, 'retired_note');
+            $this->writeFinding($root, 4, 'not_validated', 'candidate');
+            $this->writeFinding($root, 5, 'ignored', changes: ['classification' => 'IGNORE']);
+            $this->writeFinding($root, 6, 'nothing_durable', changes: ['classification' => 'NO_DURABLE_LEARNING']);
+            $this->writeFinding($root, 7, 'other_package', changes: ['target_package' => 'voku/other']);
+            $this->writeFinding($root, 8, 'superseded');
+            $this->writeFinding($root, 9, 'correction', changes: ['supersedes_findings' => ['finding.2026-09-19.008'], 'validated_at' => '2026-09-21T03:00:00+00:00']);
+            $notes = new LearningNoteService();
+            $notes->publish($root, $this->draft('finding.2026-09-19.002'), $base);
+            $retired = $notes->publish($root, $this->draft('finding.2026-09-19.003'), $base);
+            $notes->retire($root, $retired->id, 'The cause was removed.');
+            foreach (ProposalStatus::cases() as $index => $status) {
+                $this->writeFinding($root, 20 + $index, 'proposal_' . $status->value);
+                $this->writeProposal($root, sprintf('%03d', 20 + $index), sprintf('finding.2026-09-19.%03d', 20 + $index), $status->value);
+            }
+
+            $open = (new LearningCatalog($root))->openValidatedFindings();
+
+            self::assertSame(ProposalStatus::CANDIDATE, ProposalStatus::cases()[0]);
+            self::assertSame(
+                ['finding.2026-09-19.001', 'finding.2026-09-19.009', 'finding.2026-09-19.020'],
+                array_map(static fn (FindingProjection $finding): string => $finding->id, $open),
+            );
+            self::assertSame(['proposal.2026-09-19.020'], $open[2]->proposalIds);
+            self::assertSame('2026-09-21T03:00:00+00:00', $open[1]->validatedAt);
+            $data = $open[0]->toArray();
+            self::assertSame('Conclusion open.', $data['validated_conclusion']);
+            self::assertSame('Observed open.', $data['observation']);
+            self::assertSame('2026-09-19T03:00:00+00:00', $data['created_at']);
+            self::assertSame('2026-09-19T03:00:00+00:00', $data['validated_at']);
+            self::assertSame('validated', $data['status']);
+            self::assertSame('high', $data['confidence']);
+            self::assertSame(['src/'], $data['scope']);
+            self::assertSame('GH-124', $data['task_id']);
+        } finally {
+            $this->removeDirectory($base);
+        }
+    }
+
+    #[DataProvider('statesOfACorrection')]
+    public function testAConfirmedCorrectionKeepsTheOldFindingClosed(string $status, string $validationStatus, bool $closesTheOldOne): void
+    {
+        $base = sys_get_temp_dir() . '/learning-catalog-open-' . bin2hex(random_bytes(6));
+        $root = $base . '/learning';
+
+        try {
+            $this->writeFinding($root, 1, 'wrong');
+            $this->writeFinding($root, 2, 'right', $status, [
+                'supersedes_findings' => ['finding.2026-09-19.001'],
+                'validation_status' => $validationStatus,
+                'validated_conclusion' => $validationStatus === 'validated' ? 'Conclusion right.' : null,
+            ]);
+
+            $open = array_map(static fn (FindingProjection $finding): string => $finding->id, (new LearningCatalog($root))->openValidatedFindings());
+
+            self::assertSame(!$closesTheOldOne, in_array('finding.2026-09-19.001', $open, true));
+            self::assertSame($status === 'validated', in_array('finding.2026-09-19.002', $open, true));
+        } finally {
+            $this->removeDirectory($base);
+        }
+    }
+
+    /** @return iterable<string, array{string, string, bool}> */
+    public static function statesOfACorrection(): iterable
+    {
+        yield 'validated' => ['validated', 'validated', true];
+        yield 'consolidated' => ['consolidated', 'validated', true];
+        yield 'archived after it was confirmed' => ['archived', 'validated', true];
+        yield 'superseded after it was confirmed' => ['superseded', 'validated', true];
+        yield 'candidate' => ['candidate', 'unverified', false];
+        yield 'archived without a confirmation' => ['archived', 'unverified', false];
+        yield 'superseded after it was refuted' => ['superseded', 'invalidated', false];
+        yield 'invalidated' => ['invalidated', 'invalidated', false];
+        yield 'rejected' => ['rejected', 'validated', false];
+    }
+
+    public function testNeitherHistoryNorAnEditedGuidanceFileStopsOpenValidatedFindings(): void
+    {
+        $base = sys_get_temp_dir() . '/learning-catalog-open-' . bin2hex(random_bytes(6));
+        $root = $base . '/learning';
+
+        try {
+            $this->writeFinding($root, 1, 'open', changes: ['task_id' => '#124']);
+            // Its target MEMORY.md does not exist, as after any change to a guidance file.
+            $this->writeFinding($root, 2, 'applied', changes: ['task_id' => '#124']);
+            $this->writeProposal($root, '002', 'finding.2026-09-19.002', 'applied');
+            mkdir($root . '/history', 0777, true);
+            file_put_contents($root . '/history/recall-selections.jsonl', "not json\n");
+
+            $open = (new LearningCatalog($root, taskIdPattern: '/^#\d+$/D'))->openValidatedFindings();
+
+            self::assertSame(['finding.2026-09-19.001'], array_map(static fn (FindingProjection $finding): string => $finding->id, $open));
+        } finally {
+            $this->removeDirectory($base);
+        }
+    }
+
+    public function testAProposalWhoseStatusOrIdIsAmbiguousIsRefused(): void
+    {
+        $base = sys_get_temp_dir() . '/learning-catalog-open-' . bin2hex(random_bytes(6));
+        $root = $base . '/learning';
+
+        try {
+            $this->writeFinding($root, 1, 'open');
+            $this->writeProposal($root, '001', 'finding.2026-09-19.001', 'candidate');
+            $file = $root . '/proposals/candidate/proposal.2026-09-19.001.json';
+            copy($file, $root . '/proposals/candidate/copy.json');
+            $messages = [];
+            foreach (['duplicate', 'wrong directory'] as $case) {
+                try {
+                    (new LearningCatalog($root))->openValidatedFindings();
+                } catch (ValidationException $exception) {
+                    $messages[$case] = $exception->getMessage();
+                }
+                unlink($root . '/proposals/candidate/copy.json');
+                if ($case === 'duplicate') {
+                    mkdir($root . '/proposals/applied', 0777, true);
+                    rename($file, $root . '/proposals/applied/proposal.2026-09-19.001.json');
+                    touch($root . '/proposals/candidate/copy.json');
+                }
+            }
+
+            self::assertStringContainsString('duplicate proposal ID', $messages['duplicate'] ?? '');
+            self::assertStringContainsString('status', $messages['wrong directory'] ?? '');
+        } finally {
+            $this->removeDirectory($base);
+        }
+    }
+
+    public function testADamagedRetiredNoteOnlyStopsTheReadThatNeedsIt(): void
+    {
+        $base = sys_get_temp_dir() . '/learning-catalog-open-' . bin2hex(random_bytes(6));
+        $root = $base . '/learning';
+
+        try {
+            $this->writeFinding($root, 1, 'open');
+            mkdir($root . '/notes/retired', 0777, true);
+            file_put_contents($root . '/notes/retired/learning-note.2026-09-19.aaaaaa.json', '{');
+
+            $snapshot = (new LearningCatalog($root))->snapshot();
+            self::assertCount(1, $snapshot->findings());
+
+            $this->expectException(ValidationException::class);
+            $snapshot->openValidatedFindings();
+        } finally {
+            $this->removeDirectory($base);
+        }
+    }
+
     public function testCatalogReadsDoNotMutateLearningRoot(): void
     {
         $before = $this->snapshot($this->root);
@@ -298,6 +459,83 @@ final class LearningCatalogTest extends TestCase
         self::assertNotEmpty($analytics->cohorts);
         self::assertArrayHasKey('terminal_proposals', $analytics->lifecycleBreakdown);
         self::assertArrayHasKey('findings_per_proposal_distribution', $analytics->consolidation);
+    }
+
+    /** @param array<string, mixed> $changes */
+    private function writeFinding(string $root, int $number, string $name, string $status = 'validated', array $changes = []): void
+    {
+        $id = sprintf('finding.2026-09-19.%03d', $number);
+        $this->writeJson($root . '/findings/' . $status . '/' . $id . '.json', [
+            'id' => $id,
+            'task_id' => 'GH-124',
+            'session' => 'session_GH-124',
+            'created_at' => '2026-09-19T03:00:00+00:00',
+            'created_by' => 'test',
+            'scope' => ['src/'],
+            'observation' => 'Observed ' . $name . '.',
+            'evidence' => [['type' => 'manual_verification', 'summary' => 'Reproduced.']],
+            'hypothesis' => 'Cause ' . $name . '.',
+            'validated_conclusion' => $status === 'validated' ? 'Conclusion ' . $name . '.' : null,
+            'confidence' => 'high',
+            'validation_status' => $status === 'validated' ? 'validated' : 'unverified',
+            'status' => $status,
+            'sensitivity' => 'public',
+            'classification' => 'ADD_LEARNING_NOTE',
+            'pattern_key' => 'workflow.' . $name,
+            'validation_case' => ['given' => 'A task.', 'when' => 'It matters.', 'then' => 'Use it.'],
+            ...$changes,
+        ]);
+    }
+
+    private function writeProposal(string $root, string $suffix, string $findingId, string $status): void
+    {
+        $id = 'proposal.2026-09-19.' . $suffix;
+        $this->writeJson($root . '/proposals/' . $status . '/' . $id . '.json', [
+            'id' => $id,
+            'created_at' => '2026-09-19T12:00:00+00:00',
+            'action' => $status === 'rejected' ? 'REJECT' : 'ADD',
+            'target_type' => 'memory',
+            'target' => 'MEMORY.md',
+            'scope' => ['src/'],
+            'source_findings' => [$findingId],
+            'old' => $status === 'rejected' ? 'Too broad rule ' . $suffix . '.' : null,
+            'new' => $status === 'rejected' ? null : 'Rule ' . $suffix . '.',
+            'reason' => 'Reason ' . $suffix . '.',
+            'boundary' => 'Only this case.',
+            'validation' => ['Run the package PHPUnit suite.'],
+            'status' => $status,
+            'proposed_by' => 'agent_alpha',
+            'approved_by' => $status === 'approved' ? 'maintainer' : null,
+            'approved_at' => $status === 'approved' ? '2026-09-19T13:00:00+00:00' : null,
+        ]);
+    }
+
+    /** @param array<string, mixed> $data */
+    private function writeJson(string $file, array $data): void
+    {
+        if (!is_dir(dirname($file))) {
+            mkdir(dirname($file), 0777, true);
+        }
+        file_put_contents($file, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+    }
+
+    private function draft(string $findingId): LearningNoteDraft
+    {
+        return new LearningNoteDraft(
+            sourceFindings: [$findingId],
+            sourceProposals: [],
+            tags: ['workflow'],
+            repositoryEvidence: [],
+            content: new LearningNoteContent(
+                title: 'Precedent',
+                context: 'A solved case exists.',
+                guidance: 'Reuse the solved case when relevant.',
+                whyItWorks: 'It preserves bounded prior evidence.',
+                whenToApply: 'On related work.',
+                whenNotToApply: 'When current evidence conflicts.',
+                verification: 'Inspect current evidence and source lineage.',
+            ),
+        );
     }
 
     private function removeDirectory(string $dir): void

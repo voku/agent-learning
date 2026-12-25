@@ -54,6 +54,9 @@ The package codebase is organized under the `voku\AgentLearning` namespace in th
 * [SelectionHistoryCompactor](../src/SelectionHistoryCompactor.php): Rewrites the selection history into compilation records under the event history lock, atomically and only when every event and the usage projection stay identical; returns a [SelectionHistoryCompaction](../src/SelectionHistoryCompaction.php).
 * [GuidanceOutcomeEventRepository](../src/GuidanceOutcomeEventRepository.php): Loads immutable per-guidance outcome JSONL events.
 
+### Read-only projections
+* [LearningCatalog](../src/LearningCatalog.php): Typed queries over one Learning root. `openValidatedFindings()` returns the validated Findings that are still open (see [Findings](concepts.md#findings)), for consumers that offer earlier observations to a later task.
+
 ### Validators
 * [FindingValidator](../src/FindingValidator.php): Enforces structure, format, and lifecycle consistency for findings.
 * [ProposalValidator](../src/ProposalValidator.php): Validates proposal mutations, targets, actions, and references.

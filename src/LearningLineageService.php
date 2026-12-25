@@ -193,6 +193,7 @@ final readonly class LearningLineageService
         $taskTags = $this->canonicalTags($taskTags);
         $hasTaskContext = $taskFiles !== [] || $taskTags !== [];
         $topUpIds = [];
+        $insideDirectoryIds = [];
         $precedentsTruncated = false;
         foreach ($this->activeNoteIds($root) as $activeNoteId) {
             if (isset($existingIds[$activeNoteId])) {
@@ -204,6 +205,9 @@ final readonly class LearningLineageService
                     throw new RuntimeException('Current Learning precedent query references unavailable active LearningNote: ' . $activeNoteId);
                 }
                 if (!$this->matchesTaskContext($activeNote, $taskFiles, $taskTags)) {
+                    if ($this->liesInsideTaskDirectory($activeNote, $taskFiles)) {
+                        $insideDirectoryIds[] = $activeNoteId;
+                    }
                     continue;
                 }
             }
@@ -213,6 +217,13 @@ final readonly class LearningLineageService
             }
             $topUpIds[] = $activeNoteId;
         }
+        // A wide directory can hold more notes than the limit allows. Every other match keeps its place at each limit;
+        // notes inside the directory only use what is left.
+        $directoryCapacity = $remainingCapacity - count($topUpIds);
+        if (count($insideDirectoryIds) > $directoryCapacity) {
+            $precedentsTruncated = true;
+        }
+        $topUpIds = [...$topUpIds, ...array_slice($insideDirectoryIds, 0, $directoryCapacity)];
         foreach ($topUpIds as $activeNoteId) {
             $precedents[] = $this->projectActiveNote($root, $activeNoteId, $projectRoot);
         }
@@ -297,6 +308,30 @@ final readonly class LearningLineageService
         }
 
         return array_intersect($this->canonicalTags($note->tags), $taskTags) !== [];
+    }
+
+    /**
+     * Whether the task names a directory that contains a path of the note: a task planned for "src/Workflow" may
+     * change "src/Workflow/Gate.php".
+     *
+     * @param list<string> $taskFiles
+     */
+    private function liesInsideTaskDirectory(LearningNote $note, array $taskFiles): bool
+    {
+        $scope = $this->canonicalPaths($note->scope);
+        foreach ($taskFiles as $taskFile) {
+            $directory = rtrim($taskFile, '/');
+            if ($directory === '') {
+                continue;
+            }
+            foreach ($scope as $notePath) {
+                if (str_starts_with($notePath, $directory . '/')) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

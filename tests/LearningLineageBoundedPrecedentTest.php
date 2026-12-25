@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace voku\AgentLearning\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -154,6 +155,80 @@ final class LearningLineageBoundedPrecedentTest extends TestCase
             array_map(static fn (LearningNoteProjection $precedent): string => $precedent->id, $complete->precedents),
         );
         self::assertFalse($complete->precedentsTruncated);
+    }
+
+    /** @param list<string> $expected */
+    #[DataProvider('directoryScopes')]
+    public function testADirectoryInTheTaskScopeFindsNotesOnPathsInsideIt(string $taskPath, array $expected): void
+    {
+        $repository = new LearningNoteRepository();
+        $repository->publish($this->root, $this->note('learning-note.2026-09-09.aaaaaa', 'scope.file', scope: ['src/Workflow/Gate.php']));
+        $repository->publish($this->root, $this->note('learning-note.2026-09-09.bbbbbb', 'scope.directory', scope: ['src/Workflow/Review/']));
+        $repository->publish($this->root, $this->note('learning-note.2026-09-09.cccccc', 'scope.sibling', scope: ['src/WorkflowTools/Gate.php']));
+
+        $service = new LearningLineageService();
+        $service->rebuild($this->root, $this->root);
+
+        $result = $service->precedentsForTask(
+            $this->root,
+            'NO-LINEAGE-DIRECTORY',
+            projectRoot: $this->root,
+            taskFiles: [$taskPath],
+        );
+
+        self::assertSame(
+            $expected,
+            array_map(static fn (LearningNoteProjection $precedent): string => $precedent->patternKey, $result->precedents),
+        );
+    }
+
+    public function testNotesInsideATaskDirectoryOnlyUseTheCapacityThatOtherMatchesLeave(): void
+    {
+        $repository = new LearningNoteRepository();
+        $repository->publish($this->root, $this->note('learning-note.2026-09-09.aaaaaa', 'scope.inside_first', scope: ['src/Workflow/A.php']));
+        $repository->publish($this->root, $this->note('learning-note.2026-09-09.bbbbbb', 'scope.inside_second', scope: ['src/Workflow/B.php']));
+        $repository->publish($this->root, $this->note('learning-note.2026-09-09.cccccc', 'scope.exact', scope: ['src/Workflow']));
+        $repository->publish($this->root, $this->note('learning-note.2026-09-09.dddddd', 'scope.project_wide', scope: ['*']));
+        $repository->publish($this->root, $this->note('learning-note.2026-09-09.eeeeee', 'scope.tag', scope: ['docs/'], tags: ['target']));
+
+        $service = new LearningLineageService();
+        $service->rebuild($this->root, $this->root);
+
+        $expectedByLimit = [
+            2 => [['scope.exact', 'scope.project_wide'], true],
+            3 => [['scope.exact', 'scope.project_wide', 'scope.tag'], true],
+            4 => [['scope.inside_first', 'scope.exact', 'scope.project_wide', 'scope.tag'], true],
+            5 => [['scope.inside_first', 'scope.inside_second', 'scope.exact', 'scope.project_wide', 'scope.tag'], false],
+        ];
+        foreach ($expectedByLimit as $limit => [$expected, $truncated]) {
+            $result = $service->precedentsForTask(
+                $this->root,
+                'NO-LINEAGE-DIRECTORY',
+                projectRoot: $this->root,
+                maximumRelatedIdentities: $limit,
+                taskFiles: ['src/Workflow'],
+                taskTags: ['target'],
+            );
+
+            self::assertSame(
+                $expected,
+                array_map(static fn (LearningNoteProjection $precedent): string => $precedent->patternKey, $result->precedents),
+                'limit ' . $limit,
+            );
+            self::assertSame($truncated, $result->precedentsTruncated, 'limit ' . $limit);
+        }
+    }
+
+    /** @return iterable<string, array{string, list<string>}> */
+    public static function directoryScopes(): iterable
+    {
+        yield 'directory' => ['src/Workflow', ['scope.file', 'scope.directory']];
+        yield 'directory with a trailing slash' => ['src/Workflow/', ['scope.file', 'scope.directory']];
+        yield 'nested directory' => ['src/Workflow/Review', ['scope.directory']];
+        yield 'file inside a note directory' => ['src/Workflow/Review/Step.php', ['scope.directory']];
+        yield 'other file in the same directory' => ['src/Workflow/Other.php', []];
+        yield 'file in a directory whose name only starts the same' => ['src/Workflow/ReviewTools/Step.php', []];
+        yield 'name that only starts the same' => ['src/Work', []];
     }
 
     /**

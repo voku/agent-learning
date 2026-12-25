@@ -7,12 +7,13 @@ namespace voku\AgentLearning;
 /**
  * Flags a Finding scope that names only individual files.
  *
- * A LearningNote inherits its scope from its source Findings, and Recall
- * selects a note only for tasks whose files fall inside that scope. A lesson
- * about how to change a decision that is scoped to the files of the incident
- * where it was observed cannot reach the next change to that decision in a
- * sibling file (agent-learning#203). The advisory is non-blocking: many
- * lessons really are file-specific.
+ * Recall offers an open Finding only for tasks whose files fall inside its
+ * scope, or that name a directory above it. A LearningNote inherits its scope
+ * from its source Findings and is selected by the same paths or by a shared
+ * tag. A lesson about how to change a decision that is scoped to the files of
+ * the incident where it was observed cannot reach the next change to that
+ * decision in a sibling file (agent-learning#203). The advisory is
+ * non-blocking: many lessons really are file-specific.
  */
 final class FindingScopeAdvisor
 {
@@ -41,7 +42,7 @@ final class FindingScopeAdvisor
 
         return [[
             'code' => self::SCOPE_NAMES_ONLY_FILES,
-            'message' => 'Every scope entry is a single file. A LearningNote inherits this scope, and Recall selects it only for tasks touching these files. '
+            'message' => 'Every scope entry is a single file. Recall offers the Finding only for tasks touching these files, and a LearningNote that inherits this scope only for those or by a shared tag. '
                 . 'If the lesson is about a decision that lives elsewhere, add that home with another --scope (its directory, when sibling files must receive the lesson) so the lesson reaches its next occurrence.',
         ]];
     }
