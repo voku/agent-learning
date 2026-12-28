@@ -22,6 +22,7 @@ final class DreamingEvaluator
      * @param list<RecallSelectionEvent> $selectionEvents
      * @param list<GuidanceOutcomeEvent> $outcomeEvents
      * @param list<string> $suppressedDecisionKeys
+     * @param array<string, LearningNote> $notes active and retired
      */
     public function evaluate(
         array $findingsById,
@@ -32,9 +33,10 @@ final class DreamingEvaluator
         ?string $projectRoot = null,
         int $reviewHorizonDays = 90,
         ?DateTimeImmutable $now = null,
+        array $notes = [],
     ): DreamRunResult {
         $now ??= new DateTimeImmutable('now');
-        $evolution = $this->evolutionEvaluator->evaluate($findingsById, $proposalsById, $selectionEvents, $outcomeEvents);
+        $evolution = $this->evolutionEvaluator->evaluate($findingsById, $proposalsById, $selectionEvents, $outcomeEvents, $notes);
         $decisions = $evolution->decisions;
         foreach ($this->replacementPolicy->evaluate($proposalsById, $findingsById, $outcomeEvents) as $decision) {
             $decisions[] = $decision;
@@ -59,7 +61,7 @@ final class DreamingEvaluator
             $reviewable[] = $decision;
         }
 
-        $warnings = $this->evidenceQualityAuditor->audit($findingsById, $proposalsById, $selectionEvents, $outcomeEvents, $projectRoot, $reviewHorizonDays, $now);
+        $warnings = $this->evidenceQualityAuditor->audit($findingsById, $proposalsById, $selectionEvents, $outcomeEvents, $projectRoot, $reviewHorizonDays, $now, $notes);
         return new DreamRunResult(
             count($evolution->summaries),
             $warnings,

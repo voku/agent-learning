@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The `agent-learning-note` skill lets an agent retire a note in the change that makes it unnecessary. It requires evidence: a check that fails when the mistake is put back, or proof that the cause is gone. It no longer forbids retiring a note because stronger guidance exists, and it asks for no separate approval. If agent-loop installed the skill in your project, it reports the copy as stale until you run `agent-loop setup install-assets --agent=<agent>`.
+- `dream` checks active LearningNotes. The new warning `learning_note_usefulness_review` names notes whose evidence changed or is missing, for whose Finding other guidance was applied, or that nobody changed within the review horizon. It never retires a note.
+
+### Fixed
+
+- Retiring a LearningNote no longer creates new work. `finding-queue`, `backlog` and `LearningCatalog::overview()` listed the Findings of a retired note as unhandled, and `dream` and `guidance-evaluate` suggested them for promotion again. A confirmed Finding recorded after the retirement with the same `pattern_key` is still listed, and `dream` then suggests the pattern again.
+- `dream` and `guidance-evaluate` no longer count unconfirmed, rejected, invalidated or superseded Findings as validated evidence for a promotion.
+- A rejected or acknowledged suggestion no longer hides the same problem for good. It is offered again when it cites a Finding that the reviewer did not see.
+
+  **Please note:** a damaged file in `notes/retired/` now stops `finding-queue`, `backlog`, `dream` and `guidance-evaluate` with an error that names the file.
+
 ## [0.27.3] - 2026-12-25
 
 ### Added

@@ -146,7 +146,8 @@ final class GuidanceCandidateProposalWriter
      * `acknowledged` are terminal human decisions: without them, declining a candidate only
      * removes it from `candidate/`, so the very next `guidance-evaluate --write-candidates`
      * run recreates an identical proposal under a fresh ID and the reviewer's "no" is
-     * discarded on every run.
+     * discarded on every run. A source finding that the reviewer did not see is new evidence,
+     * so a problem that comes back is offered again.
      *
      * @var list<string>
      */
@@ -183,6 +184,8 @@ final class GuidanceCandidateProposalWriter
                     ($evolution['source_tier'] ?? null) === $decision->sourceTier->value
                     &&
                     ($evolution['target_tier'] ?? null) === $decision->targetTier?->value
+                    &&
+                    ($directory === 'candidate' || !$this->hasNewSourceFinding($decision, $data))
                     )
                 ) {
                     return pathinfo($file, PATHINFO_FILENAME);
@@ -200,6 +203,12 @@ final class GuidanceCandidateProposalWriter
         }
 
         return null;
+    }
+
+    /** @param array<string, mixed> $proposal */
+    private function hasNewSourceFinding(EvolutionDecision $decision, array $proposal): bool
+    {
+        return array_diff($decision->sourceFindings, array_filter((array) ($proposal['source_findings'] ?? []), 'is_string')) !== [];
     }
 
     /**

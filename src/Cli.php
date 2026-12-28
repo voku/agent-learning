@@ -103,7 +103,13 @@ final class Cli
                 $outcomeHistory,
             ));
         }
-        $result = (new GuidanceEvolutionEvaluator())->evaluate($findingsById, $proposalsById, $selectionEvents, $outcomeEvents);
+        $result = (new GuidanceEvolutionEvaluator())->evaluate(
+            $findingsById,
+            $proposalsById,
+            $selectionEvents,
+            $outcomeEvents,
+            (new LearningNoteRepository())->loadAll($root),
+        );
 
         $this->write("Guidance usage summaries:\n");
         foreach ($result->summaries as $summary) {

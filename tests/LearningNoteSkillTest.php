@@ -66,7 +66,9 @@ final class LearningNoteSkillTest extends TestCase
         self::assertStringContainsString('return `LEARNING_NOTE_SKIPPED` instead of publishing the workaround', $skill);
         self::assertStringContainsString('Recurrence justifies investigation, not automatic promotion.', $skill);
         self::assertStringContainsString('**verified obsolete**', $skill);
-        self::assertStringContainsString('Retire with `agent-learning-note retire` only when the maintainer or the task\'s authority decides it.', $skill);
+        self::assertStringContainsString('show that it fails when the mistake is put back', $skill);
+        self::assertStringContainsString('the normal review of the change is enough', $skill);
+        self::assertStringNotContainsString('because stronger guidance exists', $skill);
         self::assertStringContainsString('the root cause was checked for removal first', $skill);
     }
 

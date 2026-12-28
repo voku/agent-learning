@@ -34,4 +34,14 @@ final readonly class Finding
         public ?string $testedRef = null,
     ) {
     }
+
+    /**
+     * Whether the conclusion was confirmed and still stands. Consolidating or archiving a Finding records where its
+     * lesson went, not that its evidence was wrong.
+     */
+    public function isValidatedEvidence(): bool
+    {
+        return $this->validationStatus === 'validated'
+            && in_array($this->status, [FindingStatus::VALIDATED, FindingStatus::CONSOLIDATED, FindingStatus::ARCHIVED], true);
+    }
 }

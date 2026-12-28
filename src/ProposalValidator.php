@@ -199,15 +199,7 @@ final class ProposalValidator
                 // A finding archived after its proposal already cited it as evidence stays
                 // a valid reference: archiving only means the lesson is now fully captured
                 // in its canonical home, not that the original evidence was wrong.
-                $isValidatedStatus = $finding->status === FindingStatus::VALIDATED
-                                     ||
-                                     $finding->status === FindingStatus::CONSOLIDATED
-                                     ||
-                                     $finding->status === FindingStatus::ARCHIVED;
-                if (
-                    !$isValidatedStatus
-                    ||
-                    $finding->validationStatus !== 'validated') {
+                if (!$finding->isValidatedEvidence()) {
                     throw new ValidationException($file, $line, $proposal->id, 'source finding is not validated: ' . $findingId);
                 }
 
