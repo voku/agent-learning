@@ -205,6 +205,17 @@ final class RetiredLearningNoteTest extends TestCase
         self::assertCount(1, $this->promotions(), 'An active note for the same pattern keeps the lesson alive.');
     }
 
+    public function testPublishedNoteWithEvidenceDoesNotGenerateAnotherMemoryCandidate(): void
+    {
+        $this->publish([self::FIRST, self::SECOND], 'tests/ExampleTest.php');
+        self::assertSame([], $this->promotions());
+
+        $this->writeFinding(self::RECURRENCE, 'TASK-3', conclusion: 'The current check missed another document.');
+        $promotions = $this->promotions();
+        self::assertCount(1, $promotions);
+        self::assertStringContainsString('The current check missed another document.', (string) $promotions[0]->newText);
+    }
+
     public function testDreamAsksWhetherAnActiveNoteIsStillNeeded(): void
     {
         $noteId = $this->publish([self::FIRST, self::SECOND], 'tests/ExampleTest.php');
