@@ -24,7 +24,7 @@ final readonly class LearningCatalog
         private LearningRepositoryValidator $validator = new LearningRepositoryValidator(),
         private GuidanceUsageProjector $usageProjector = new GuidanceUsageProjector(),
         private ?LearningRepositoryValidationResult $snapshot = null,
-        /** @var array<string, true>|null finding ids cited by active LearningNotes at the snapshot's moment */
+        /** @var array<string, true>|null finding ids cited by LearningNotes, active or retired, at the snapshot's moment */
         private ?array $snapshotPrecedentFindingIds = null,
         /** Task-ID pattern Findings are validated against; null is FindingValidator's default. */
         private ?string $taskIdPattern = null,
@@ -39,14 +39,21 @@ final readonly class LearningCatalog
      * many questions about the same moment (one rendered page listing findings
      * and opening each of them) takes a snapshot instead: the repository is read
      * once, the answers cannot disagree with each other, and a later change is
-     * seen by the next snapshot, never by this one. The active LearningNotes that
+     * seen by the next snapshot, never by this one. The LearningNotes that
      * overview() consults are captured at the same moment. corpusAnalytics() is a
      * separate analysis and openValidatedFindings() a separate read; both always
      * read the current root.
      */
     public function snapshot(): self
     {
-        return new self($this->root, $this->validator, $this->usageProjector, $this->state(), $this->currentPrecedentFindingIds(), $this->taskIdPattern);
+        try {
+            $currentPrecedentFindingIds = $this->currentPrecedentFindingIds();
+        } catch (ValidationException) {
+            // Only overview() needs the notes. It reads them again and reports the damaged one.
+            $currentPrecedentFindingIds = null;
+        }
+
+        return new self($this->root, $this->validator, $this->usageProjector, $this->state(), $currentPrecedentFindingIds, $this->taskIdPattern);
     }
 
     public function overview(): LearningOverview
@@ -356,7 +363,7 @@ final readonly class LearningCatalog
             return $this->snapshotPrecedentFindingIds;
         }
         $ids = [];
-        foreach ((new LearningNoteRepository())->loadActive($this->root) as $note) {
+        foreach ((new LearningNoteRepository())->loadAll($this->root) as $note) {
             foreach ($note->sourceFindings as $findingId) {
                 $ids[$findingId] = true;
             }

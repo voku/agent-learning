@@ -53,7 +53,7 @@ LearningNotes:
 vendor/bin/agent-learning-note prepare --root infra/doc/agent-learning --finding finding.2026-06-08.001 --project-root .
 vendor/bin/agent-learning-note publish --root infra/doc/agent-learning --input learning-note-candidate.json --project-root .
 vendor/bin/agent-learning-note status --root infra/doc/agent-learning --project-root .
-vendor/bin/agent-learning-note retire --root infra/doc/agent-learning learning-note.tests.add-before-change --reason "Superseded by reviewed current guidance."
+vendor/bin/agent-learning-note retire --root infra/doc/agent-learning learning-note.tests.add-before-change --reason "AddBeforeChangeTest fails when the old order is put back."
 ```
 
 `agent-learning-note prepare` emits only owner-validated authoring inputs. `publish` revalidates source Finding lineage, redaction, duplicate pattern ownership, schema, and repository evidence before atomically writing a durable note. `status` exposes typed currentness without making callers parse private storage.

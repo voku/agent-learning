@@ -25,12 +25,14 @@ final class DreamService
         $root = $request->learningRoot;
         $projectRoot = (new LearningProjectPaths())->projectRootForLearningRoot($root, $request->projectRoot);
         $validation = (new LearningRepositoryValidator($this->findingLifecycle))->validate($root, $request->taskIdPattern);
+        $notes = (new LearningNoteRepository())->loadAll($root);
 
         $baseEvolution = (new GuidanceEvolutionEvaluator())->evaluate(
             $validation->findingsById,
             $validation->proposalsById,
             $validation->recallSelectionEvents,
             $validation->guidanceOutcomeEvents,
+            $notes,
         );
         $replacement = (new ReplacementCandidatePolicy())->evaluate($validation->proposalsById, $validation->findingsById);
         $conflicts = (new GuidanceConflictPolicy())->evaluate($validation->findingsById, $validation->proposalsById);
@@ -48,6 +50,7 @@ final class DreamService
             $suppressedKeys,
             $projectRoot,
             $request->reviewHorizonDays,
+            notes: $notes,
         );
 
         $written = $request->writeCandidates

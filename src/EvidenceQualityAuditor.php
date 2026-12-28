@@ -18,6 +18,7 @@ final class EvidenceQualityAuditor
      * @param array<string, Proposal> $proposalsById
      * @param list<RecallSelectionEvent> $selectionEvents
      * @param list<GuidanceOutcomeEvent> $outcomeEvents
+     * @param array<string, LearningNote> $notes active and retired
      * @return list<DreamWarning>
      */
     public function audit(
@@ -28,6 +29,7 @@ final class EvidenceQualityAuditor
         ?string $projectRoot,
         int $reviewHorizonDays,
         DateTimeImmutable $now,
+        array $notes = [],
     ): array {
         $warnings = [];
         // Selected-but-unjudged guidance is neutral, not missing evidence.
@@ -123,9 +125,52 @@ final class EvidenceQualityAuditor
             array_push($warnings, ...$this->staleScopeWarnings($proposalsById, $projectRoot));
         }
 
+        array_push($warnings, ...$this->noteUsefulnessWarnings($notes, $proposalsById, $projectRoot, $reviewHorizonDays, $now));
+
         usort($warnings, static fn (DreamWarning $a, DreamWarning $b): int => $a->code <=> $b->code);
 
         return $warnings;
+    }
+
+    /**
+     * Recorded facts that make it worth asking whether an active LearningNote is still needed. None of them proves
+     * that it is not, so this asks the question and never retires a note.
+     *
+     * @param array<string, LearningNote> $notes
+     * @param array<string, Proposal> $proposalsById
+     * @return list<DreamWarning>
+     */
+    private function noteUsefulnessWarnings(array $notes, array $proposalsById, ?string $projectRoot, int $reviewHorizonDays, DateTimeImmutable $now): array
+    {
+        $reasons = [];
+        foreach ($notes as $note) {
+            if ($note->status !== LearningNoteStatus::ACTIVE) {
+                continue;
+            }
+            foreach ($proposalsById as $proposal) {
+                if ($proposal->status === ProposalStatus::APPLIED && array_intersect($proposal->sourceFindings, $note->sourceFindings) !== []) {
+                    $reasons[] = $note->id . ':applied_guidance:' . $proposal->id;
+                }
+            }
+            if ((new DateTimeImmutable($note->updatedAt))->modify('+' . $reviewHorizonDays . ' days') < $now) {
+                $reasons[] = $note->id . ':review_horizon_exceeded';
+            }
+            $evidenceState = $projectRoot === null ? null : (new LearningNoteService())->evidenceState($note, $projectRoot);
+            if ($evidenceState === LearningNoteEvidenceState::REVIEW_NEEDED || $evidenceState === LearningNoteEvidenceState::SOURCE_MISSING) {
+                $reasons[] = $note->id . ':evidence_' . $evidenceState->value;
+            }
+        }
+        if ($reasons === []) {
+            return [];
+        }
+        sort($reasons);
+
+        return [new DreamWarning(
+            'learning_note_usefulness_review',
+            'Active LearningNotes may no longer be needed: their evidence changed, other guidance was applied for the same finding, or nobody looked at them within the review horizon.',
+            $this->bounded($reasons),
+            'Check whether a test or check now prevents the problem: put the mistake back and see it fail. Then retire the note with that evidence, keep the part that is not covered, or keep the note.',
+        )];
     }
 
     /**

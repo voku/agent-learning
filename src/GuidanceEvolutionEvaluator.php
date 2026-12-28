@@ -22,11 +22,12 @@ final class GuidanceEvolutionEvaluator
      * @param array<string, Proposal> $proposalsById
      * @param list<RecallSelectionEvent> $selectionEvents
      * @param list<GuidanceOutcomeEvent> $outcomeEvents
+     * @param array<string, LearningNote> $notes active and retired
      */
-    public function evaluate(array $findingsById, array $proposalsById, array $selectionEvents, array $outcomeEvents): GuidanceEvolutionResult
+    public function evaluate(array $findingsById, array $proposalsById, array $selectionEvents, array $outcomeEvents, array $notes = []): GuidanceEvolutionResult
     {
         $summaries = $this->projector->project($selectionEvents, $outcomeEvents);
-        $decisions = $this->findingToMemoryPolicy->evaluate($findingsById);
+        $decisions = $this->findingToMemoryPolicy->evaluate($findingsById, $notes);
 
         foreach ($summaries as $summary) {
             $sourceProposal = $proposalsById[$summary->guidanceId] ?? null;
