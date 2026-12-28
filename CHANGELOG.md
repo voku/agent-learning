@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.27.4] - 2026-12-28
+
 ### Changed
 
 - The `agent-learning-note` skill lets an agent retire a note in the change that makes it unnecessary. It requires evidence: a check that fails when the mistake is put back, or proof that the cause is gone. It no longer forbids retiring a note because stronger guidance exists, and it asks for no separate approval. If agent-loop installed the skill in your project, it reports the copy as stale until you run `agent-loop setup install-assets --agent=<agent>`.
