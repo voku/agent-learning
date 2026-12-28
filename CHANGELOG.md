@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Publishing a LearningNote without `repository_evidence` no longer hides its lesson from later tasks. Recall does not deliver such a note, and `LearningCatalog::openValidatedFindings()` left out its Findings as well. They now stay open until the note records a file that proves the lesson or is retired, unless something else settles them, such as a decided Proposal; this also applies to notes that already exist. The `agent-learning-note` skill and the output of `prepare` say so. If agent-loop installed the skill in your project, it reports the copy as stale until you run `agent-loop setup install-assets --agent=<agent>`.
+
 ## [0.27.4] - 2026-12-28
 
 ### Changed

@@ -157,6 +157,9 @@ final readonly class LearningCatalog
      * nothing to keep, or about another package, are left out as well. The rule compares recorded IDs, so a second
      * Finding with the lesson of a note is open until a note cites it.
      *
+     * An active note without repository evidence settles nothing: Recall does not deliver it, so its Findings stay
+     * open. A retired note settles its Findings either way, and so does an active one whose evidence needs a review.
+     *
      * The conclusion was confirmed at validatedAt. Nothing checks it against the current source again, so a
      * reader must present it as an observation from that time.
      *
@@ -171,6 +174,10 @@ final readonly class LearningCatalog
         $proposalsById = (new ProposalRepository())->loadRecorded($this->root);
         $settled = [];
         foreach ((new LearningNoteRepository())->loadAll($this->root) as $note) {
+            // Recall withholds an active note without repository evidence, so the lesson would reach no task.
+            if ($note->status === LearningNoteStatus::ACTIVE && $note->repositoryEvidence === []) {
+                continue;
+            }
             $settled += array_fill_keys($note->sourceFindings, true);
         }
         foreach ($proposalsById as $proposal) {
