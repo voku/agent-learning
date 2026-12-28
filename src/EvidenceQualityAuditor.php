@@ -155,7 +155,13 @@ final class EvidenceQualityAuditor
             if ((new DateTimeImmutable($note->updatedAt))->modify('+' . $reviewHorizonDays . ' days') < $now) {
                 $reasons[] = $note->id . ':review_horizon_exceeded';
             }
-            $evidenceState = $projectRoot === null ? null : (new LearningNoteService())->evidenceState($note, $projectRoot);
+            try {
+                $evidenceState = $projectRoot === null ? null : (new LearningNoteService())->evidenceState($note, $projectRoot);
+            } catch (ValidationException) {
+                // One note with evidence that must not be read does not stop the review of everything else.
+                $reasons[] = $note->id . ':evidence_unreadable';
+                continue;
+            }
             if ($evidenceState === LearningNoteEvidenceState::REVIEW_NEEDED || $evidenceState === LearningNoteEvidenceState::SOURCE_MISSING) {
                 $reasons[] = $note->id . ':evidence_' . $evidenceState->value;
             }
@@ -167,7 +173,7 @@ final class EvidenceQualityAuditor
 
         return [new DreamWarning(
             'learning_note_usefulness_review',
-            'Active LearningNotes may no longer be needed: their evidence changed, other guidance was applied for the same finding, or nobody looked at them within the review horizon.',
+            'Active LearningNotes may no longer be needed: their evidence changed or cannot be read, other guidance was applied for the same finding, or nobody looked at them within the review horizon.',
             $this->bounded($reasons),
             'Check whether a test or check now prevents the problem: put the mistake back and see it fail. Then retire the note with that evidence, keep the part that is not covered, or keep the note.',
         )];

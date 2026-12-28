@@ -14,7 +14,7 @@ A normal run creates or updates exactly one stable `pattern_key`.
 
 ## Completion contract
 
-A run is complete only when the Learning owner accepts the final candidate through `agent-learning-note publish` and returns the persisted note projection.
+A run is complete only when the Learning owner accepts the final candidate through `agent-learning-note publish` and returns the persisted note projection. A run that retires a note is complete when `agent-learning-note retire` returns the retired note; report it as `LEARNING_NOTE_COMPLETE` with the ID of that note.
 
 Return exactly one terminal status in your final result:
 
@@ -245,7 +245,7 @@ A drifted or missing source is a reason to ask whether the underlying problem st
 - **uncertain:** keep it withheld and ask the maintainer when the decision matters;
 - **verified obsolete**: the root cause was removed, or a test or check now prevents the problem. Retire the note in the same change, with that evidence as the reason; the normal review of the change is enough.
 
-Evidence means: name the check and show that it fails when the mistake is put back, or show that the cause no longer exists in the current source. Your own statement that something is covered is not evidence, and neither is a changed hash. A clearer error message only helps after the mistake; it does not prevent it. If the check covers only a part of the note, publish the note again with the part that is not covered instead of retiring it.
+Evidence means: name the check and show that it fails when the mistake is put back, or show that the cause no longer exists in the current source. Your own statement that something is covered is not evidence, and neither is a changed hash. A clearer error message only helps after the mistake; it does not prevent it. If the check covers only a part of the note, publish the note again with the part that is not covered instead of retiring it. That replaces the wording; the note keeps its paths, so say in `when_not_to_apply` which cases the check covers.
 
 ```bash
 vendor/bin/agent-learning-note retire --root <learning-root> <learning-note-id> --reason "<check or removed cause, and how you proved it>"
@@ -296,7 +296,7 @@ Return `LEARNING_NOTE_BLOCKED` when any material ambiguity remains, including:
 
 ## Validation checklist
 
-Before `LEARNING_NOTE_COMPLETE`, verify:
+Before you report a published note as `LEARNING_NOTE_COMPLETE`, verify:
 
 - prepare succeeded through the owner;
 - one stable `pattern_key` owns the run;

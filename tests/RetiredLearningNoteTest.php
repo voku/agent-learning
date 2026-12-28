@@ -183,6 +183,16 @@ final class RetiredLearningNoteTest extends TestCase
         self::assertNull($this->usefulnessWarning(), 'A retired note is answered.');
     }
 
+    public function testEvidenceOutsideTheProjectIsReportedAndDoesNotStopDream(): void
+    {
+        $noteId = $this->publish([self::FIRST], 'tests/ExampleTest.php');
+        unlink($this->base . '/tests/ExampleTest.php');
+        self::assertTrue(symlink(__FILE__, $this->base . '/tests/ExampleTest.php'));
+
+        self::assertSame([$noteId . ':evidence_unreadable'], $this->usefulnessWarning()?->evidenceIds);
+        self::assertCount(1, $this->promotions(), 'The other results are still reported.');
+    }
+
     public function testDreamAsksAgainWhenANoteWasNotTouchedForTheReviewHorizon(): void
     {
         $noteId = $this->publish([self::FIRST, self::SECOND], 'tests/ExampleTest.php');
