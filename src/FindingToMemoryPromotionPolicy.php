@@ -37,13 +37,16 @@ final class FindingToMemoryPromotionPolicy
             if ($key === '') {
                 continue;
             }
-            $groups[$key][] = $finding;
+            // A path such as composer.json can be spelled like a pattern key, so the two never share a group.
+            $groups[($finding->patternKey === null ? 'scope:' : 'pattern:') . $key][] = $finding;
         }
         ksort($groups);
 
         $decisions = [];
-        foreach ($groups as $key => $findings) {
-            $retiredNote = $retiredNotes[$key] ?? null;
+        foreach ($groups as $findings) {
+            $patternKey = $findings[0]->patternKey;
+            $key = $patternKey ?? implode('|', $findings[0]->scope);
+            $retiredNote = $patternKey === null ? null : ($retiredNotes[$patternKey] ?? null);
             $recurrences = $retiredNote === null ? [] : $this->recurrences($findings, $retiredNote);
             if ($retiredNote !== null && $recurrences === []) {
                 continue;

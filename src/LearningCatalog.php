@@ -24,8 +24,8 @@ final readonly class LearningCatalog
         private LearningRepositoryValidator $validator = new LearningRepositoryValidator(),
         private GuidanceUsageProjector $usageProjector = new GuidanceUsageProjector(),
         private ?LearningRepositoryValidationResult $snapshot = null,
-        /** @var array<string, true>|null finding ids cited by LearningNotes, active or retired, at the snapshot's moment */
-        private ?array $snapshotPrecedentFindingIds = null,
+        /** @var array<string, true>|ValidationException|null finding ids cited by LearningNotes, active or retired, at the snapshot's moment, or why they could not be read then */
+        private array|ValidationException|null $snapshotPrecedentFindingIds = null,
         /** Task-ID pattern Findings are validated against; null is FindingValidator's default. */
         private ?string $taskIdPattern = null,
     ) {
@@ -48,9 +48,9 @@ final readonly class LearningCatalog
     {
         try {
             $currentPrecedentFindingIds = $this->currentPrecedentFindingIds();
-        } catch (ValidationException) {
-            // Only overview() needs the notes. It reads them again and reports the damaged one.
-            $currentPrecedentFindingIds = null;
+        } catch (ValidationException $exception) {
+            // Only overview() needs the notes, so only overview() reports the damaged one.
+            $currentPrecedentFindingIds = $exception;
         }
 
         return new self($this->root, $this->validator, $this->usageProjector, $this->state(), $currentPrecedentFindingIds, $this->taskIdPattern);
@@ -359,6 +359,9 @@ final readonly class LearningCatalog
     /** @return array<string, true> */
     private function currentPrecedentFindingIds(): array
     {
+        if ($this->snapshotPrecedentFindingIds instanceof ValidationException) {
+            throw $this->snapshotPrecedentFindingIds;
+        }
         if ($this->snapshotPrecedentFindingIds !== null) {
             return $this->snapshotPrecedentFindingIds;
         }

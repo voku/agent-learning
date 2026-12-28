@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace voku\AgentLearning\Tests;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use voku\AgentLearning\Cli;
 use voku\AgentLearning\DreamRequest;
@@ -136,6 +137,26 @@ final class RetiredLearningNoteTest extends TestCase
         $snapshot->overview();
     }
 
+    public function testASnapshotKeepsTheDamagedNoteItSawWhenTheFileChangesLater(): void
+    {
+        $noteId = $this->publish([self::FIRST, self::SECOND]);
+        $this->retire($noteId);
+        $path = $this->root . '/notes/retired/' . $noteId . '.json';
+        $healthy = (string) file_get_contents($path);
+        file_put_contents($path, '{');
+        $catalog = new LearningCatalog($this->root);
+        $snapshot = $catalog->snapshot();
+
+        file_put_contents($path, $healthy);
+        self::assertStringContainsString($noteId . '.json', $this->overviewError($snapshot), 'repaired');
+        self::assertStringContainsString($noteId . '.json', $this->overviewError($snapshot->snapshot()), 'snapshot of the snapshot');
+        self::assertSame([], $catalog->snapshot()->overview()->findingAttentionIds, 'A new snapshot sees the repair.');
+
+        unlink($path);
+        self::assertStringContainsString($noteId . '.json', $this->overviewError($snapshot), 'removed');
+        self::assertCount(2, $snapshot->findings());
+    }
+
     public function testAnUnconfirmedReportIsNoRecurrenceYet(): void
     {
         $this->retire($this->publish([self::FIRST, self::SECOND]));
@@ -155,6 +176,25 @@ final class RetiredLearningNoteTest extends TestCase
         $this->writeFinding(self::RECURRENCE, 'TASK-3');
 
         self::assertCount(1, $this->promotions());
+    }
+
+    #[TestWith(['composer.json'])]
+    #[TestWith(['phpstan.neon'])]
+    public function testARetiredPatternKeyIsNotMistakenForAPathWithTheSameName(string $name): void
+    {
+        $this->writeFinding(self::FIRST, 'TASK-1', patternKey: $name);
+        unlink($this->root . '/findings/validated/' . self::SECOND . '.json');
+        $this->retire($this->publish([self::FIRST]));
+
+        // Findings without a pattern key are grouped by their path, here the same word as the retired pattern key.
+        $this->writeFinding(self::RECURRENCE, 'TASK-3', patternKey: null, scope: $name);
+        self::assertSame([], $this->promotions(), 'One Finding about the path is no recurrence of the retired pattern.');
+
+        $this->writeFinding(self::SECOND, 'TASK-2', patternKey: null, scope: $name);
+        $promotions = $this->promotions();
+        self::assertCount(1, $promotions, 'The retired pattern does not hide the Findings about the path.');
+        self::assertSame([self::SECOND, self::RECURRENCE], $promotions[0]->sourceFindings);
+        self::assertStringNotContainsString('retired', $promotions[0]->reason);
     }
 
     public function testAMovedLessonIsNotTreatedAsRetired(): void
@@ -225,6 +265,17 @@ final class RetiredLearningNoteTest extends TestCase
         self::assertSame([$noteId . ':applied_guidance:' . $candidate], $this->usefulnessWarning()?->evidenceIds);
     }
 
+    private function overviewError(LearningCatalog $catalog): string
+    {
+        try {
+            $catalog->overview();
+        } catch (ValidationException $exception) {
+            return $exception->getMessage();
+        }
+
+        return '';
+    }
+
     /** @return list<EvolutionDecision> */
     private function promotions(): array
     {
@@ -287,8 +338,14 @@ final class RetiredLearningNoteTest extends TestCase
         (new LearningNoteService())->retire($this->root, $noteId, 'ExampleTest fails when the document is not updated.');
     }
 
-    private function writeFinding(string $id, string $taskId, string $conclusion = 'Update the document.', string $status = 'validated'): void
-    {
+    private function writeFinding(
+        string $id,
+        string $taskId,
+        string $conclusion = 'Update the document.',
+        string $status = 'validated',
+        ?string $patternKey = self::PATTERN,
+        string $scope = 'src',
+    ): void {
         $directory = $this->root . '/findings/' . $status;
         if (!is_dir($directory)) {
             mkdir($directory, 0777, true);
@@ -299,7 +356,7 @@ final class RetiredLearningNoteTest extends TestCase
             'session' => 'session.' . $taskId,
             'created_at' => substr($id, 8, 10) . 'T00:00:00+00:00',
             'created_by' => 'tester',
-            'scope' => ['src'],
+            'scope' => [$scope],
             'observation' => 'The document was not updated.',
             'evidence' => [['type' => 'file_reference', 'path' => 'src/Example.php', 'line' => 1]],
             'hypothesis' => 'The version is repeated by hand.',
@@ -308,9 +365,9 @@ final class RetiredLearningNoteTest extends TestCase
             'validation_status' => $status === 'validated' ? 'validated' : 'unverified',
             'status' => $status,
             'sensitivity' => 'public',
-            'classification' => 'ADD_LEARNING_NOTE',
-            'pattern_key' => self::PATTERN,
-            'validation_case' => ['given' => 'A version change.', 'when' => 'The document repeats it.', 'then' => 'Both agree.'],
+            'classification' => $patternKey === null ? null : 'ADD_LEARNING_NOTE',
+            'pattern_key' => $patternKey,
+            'validation_case' => $patternKey === null ? null : ['given' => 'A version change.', 'when' => 'The document repeats it.', 'then' => 'Both agree.'],
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }
 
