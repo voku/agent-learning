@@ -14,6 +14,8 @@ use voku\AgentLearning\GuidanceType;
 use voku\AgentLearning\LearningCatalog;
 use voku\AgentLearning\LearningNoteContent;
 use voku\AgentLearning\LearningNoteDraft;
+use voku\AgentLearning\LearningNoteEvidenceState;
+use voku\AgentLearning\LearningNoteRepositoryEvidence;
 use voku\AgentLearning\LearningNoteService;
 use voku\AgentLearning\ProposalStatus;
 use voku\AgentLearning\ValidationException;
@@ -256,7 +258,9 @@ final class LearningCatalogTest extends TestCase
             $this->writeFinding($root, 8, 'superseded');
             $this->writeFinding($root, 9, 'correction', changes: ['supersedes_findings' => ['finding.2026-09-19.008'], 'validated_at' => '2026-09-21T03:00:00+00:00']);
             $notes = new LearningNoteService();
-            $notes->publish($root, $this->draft('finding.2026-09-19.002'), $base);
+            file_put_contents($base . '/ProofTest.php', "<?php\n");
+            $proof = new LearningNoteRepositoryEvidence('ProofTest.php', (string) hash_file('sha256', $base . '/ProofTest.php'));
+            $notes->publish($root, $this->draft('finding.2026-09-19.002', [$proof]), $base);
             $retired = $notes->publish($root, $this->draft('finding.2026-09-19.003'), $base);
             $notes->retire($root, $retired->id, 'The cause was removed.');
             foreach (ProposalStatus::cases() as $index => $status) {
@@ -282,6 +286,65 @@ final class LearningCatalogTest extends TestCase
             self::assertSame('high', $data['confidence']);
             self::assertSame(['src/'], $data['scope']);
             self::assertSame('GH-124', $data['task_id']);
+        } finally {
+            $this->removeDirectory($base);
+        }
+    }
+
+    /** Recall withholds a note without repository evidence, so its Finding is the only way the lesson reaches a task. */
+    public function testAFindingStaysOpenWhileItsActiveNoteHasNoRepositoryEvidence(): void
+    {
+        $base = sys_get_temp_dir() . '/learning-catalog-open-' . bin2hex(random_bytes(6));
+        $root = $base . '/learning';
+        $catalog = new LearningCatalog($root);
+        $openIds = static fn (): array => array_map(static fn (FindingProjection $finding): string => $finding->id, $catalog->openValidatedFindings());
+
+        try {
+            mkdir($base . '/tests', 0777, true);
+            file_put_contents($base . '/tests/ProofTest.php', "<?php\n");
+            $proof = new LearningNoteRepositoryEvidence('tests/ProofTest.php', (string) hash_file('sha256', $base . '/tests/ProofTest.php'));
+            $this->writeFinding($root, 1, 'noted');
+            $notes = new LearningNoteService();
+
+            $note = $notes->publish($root, $this->draft('finding.2026-09-19.001'), $base);
+            self::assertSame(LearningNoteEvidenceState::NO_HASHABLE_REPOSITORY_EVIDENCE, $note->evidenceState);
+            self::assertSame(['finding.2026-09-19.001'], $openIds(), 'Neither the note nor its Finding would reach a task.');
+            self::assertSame([], $catalog->overview()->findingAttentionIds, 'The Finding is offered to tasks; it is no new work.');
+
+            // Another note that Recall delivers carries the lesson, whatever the order of the notes is.
+            $file = $root . '/notes/active/' . $note->id . '.json';
+            $record = json_decode((string) file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
+            foreach (['learning-note.2000-01-01.aaaaaa', 'learning-note.2099-01-01.aaaaaa'] as $id) {
+                $other = $root . '/notes/active/' . $id . '.json';
+                $this->writeJson($other, [...$record, 'id' => $id, 'pattern_key' => 'workflow.other', 'repository_evidence' => [$proof->toArray()]]);
+                self::assertSame([], $openIds(), $id);
+                unlink($other);
+            }
+            self::assertSame(['finding.2026-09-19.001'], $openIds());
+
+            $updated = $notes->publish($root, $this->draft('finding.2026-09-19.001', [$proof]), $base);
+            self::assertSame($note->id, $updated->id);
+            self::assertSame([], $openIds(), 'The note is delivered now.');
+
+            file_put_contents($base . '/tests/ProofTest.php', "<?php // changed\n");
+            self::assertSame(LearningNoteEvidenceState::REVIEW_NEEDED, $notes->activeProjections($root, $base)[0]->evidenceState);
+            self::assertSame([], $openIds(), 'The lesson is in doubt while its evidence needs a review.');
+        } finally {
+            $this->removeDirectory($base);
+        }
+    }
+
+    public function testARetiredNoteWithoutRepositoryEvidenceStillSettlesItsFinding(): void
+    {
+        $base = sys_get_temp_dir() . '/learning-catalog-open-' . bin2hex(random_bytes(6));
+        $root = $base . '/learning';
+
+        try {
+            $this->writeFinding($root, 1, 'noted');
+            $notes = new LearningNoteService();
+            $notes->retire($root, $notes->publish($root, $this->draft('finding.2026-09-19.001'), $base)->id, 'The cause was removed.');
+
+            self::assertSame([], (new LearningCatalog($root))->openValidatedFindings());
         } finally {
             $this->removeDirectory($base);
         }
@@ -519,13 +582,14 @@ final class LearningCatalogTest extends TestCase
         file_put_contents($file, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
     }
 
-    private function draft(string $findingId): LearningNoteDraft
+    /** @param list<LearningNoteRepositoryEvidence> $repositoryEvidence */
+    private function draft(string $findingId, array $repositoryEvidence = []): LearningNoteDraft
     {
         return new LearningNoteDraft(
             sourceFindings: [$findingId],
             sourceProposals: [],
             tags: ['workflow'],
-            repositoryEvidence: [],
+            repositoryEvidence: $repositoryEvidence,
             content: new LearningNoteContent(
                 title: 'Precedent',
                 context: 'A solved case exists.',

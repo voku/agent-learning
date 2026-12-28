@@ -17,7 +17,7 @@ A **Finding** represents a single raw experience or observation captured from a 
 
 A validated Finding is *open* until one of these is recorded:
 
-* a LearningNote cites it, also a retired one;
+* a LearningNote cites it, also a retired one. An active note without `repository_evidence` does not count, because Recall does not deliver it;
 * a Proposal that cites it is decided, whatever the decision;
 * it is classified `IGNORE` (`finding-classify <id> IGNORE`) or `NO_DURABLE_LEARNING`, which also needs a pattern key and a validation case;
 * it leaves the status `validated`, for example with `finding-transition <id> superseded --by <name> --reason <text>` or the same with `archived`;

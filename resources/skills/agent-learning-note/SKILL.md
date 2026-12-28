@@ -82,7 +82,7 @@ Before stating current code behavior, public APIs, commands, file ownership, con
 3. verify current code/docs rather than trusting historical wording;
 4. preserve exact source paths/hashes in `repository_evidence` when the owner candidate format can carry them.
 
-Record in `repository_evidence` only sources that **prove** the lesson: the test, code or configuration that encodes the rule. Never record a file the note's guidance tells a later agent to edit. The owner marks the note `review_needed` when any recorded file's bytes change, so a recorded subject file makes the note go stale, and Recall withholds it, every time the lesson is applied correctly. For "when you change A, also change B" lessons, record the check that enforces the coupling, not A or B. If no such proof exists, record no file for that claim and say so in `verification`.
+Record in `repository_evidence` only sources that **prove** the lesson: the test, code or configuration that encodes the rule. Never record a file the note's guidance tells a later agent to edit. The owner marks the note `review_needed` when any recorded file's bytes change, so a recorded subject file makes the note go stale, and Recall withholds it, every time the lesson is applied correctly. For "when you change A, also change B" lessons, record the check that enforces the coupling, not A or B. If no such proof exists, record no file for that claim and say so in `verification`. Recall does not deliver a note without any recorded file; it does not settle its Findings, so Recall can still offer them.
 
 `publish` only adds evidence to an existing note. If an existing note already records such a subject file, remove that one source with the owner command instead of republishing:
 
