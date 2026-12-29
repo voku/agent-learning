@@ -15,7 +15,8 @@ final class FindingToMemoryPromotionPolicy
 
     /**
      * A pattern whose LearningNote was retired is not offered again for the Findings that existed at that time. A
-     * confirmed Finding recorded later says that the problem came back, and then the whole pattern counts again.
+     * confirmed, unsettled Finding recorded later says that the problem came back, and then the whole pattern counts again.
+     * Settled Findings remain historical evidence, but only a still-validated Finding not cited by an evidence-backed active note can trigger review.
      *
      * @param array<string, Finding> $findingsById
      * @param array<string, LearningNote> $notes active and retired
@@ -24,6 +25,12 @@ final class FindingToMemoryPromotionPolicy
     public function evaluate(array $findingsById, array $notes = []): array
     {
         $retiredNotes = $this->lastRetiredNotes($notes);
+        $settled = [];
+        foreach ($notes as $note) {
+            if ($note->status === LearningNoteStatus::ACTIVE && $note->repositoryEvidence !== []) {
+                $settled += array_fill_keys($note->sourceFindings, true);
+            }
+        }
         $groups = [];
         foreach ($findingsById as $finding) {
             if (
@@ -31,6 +38,10 @@ final class FindingToMemoryPromotionPolicy
                 || $finding->classification === LearningClassification::NO_DURABLE_LEARNING
                 || $finding->classification === LearningClassification::IGNORE
             ) {
+                continue;
+            }
+            // The same file is not proof of the same recurring problem once the original Finding is settled.
+            if ($finding->patternKey === null && ($finding->status !== FindingStatus::VALIDATED || isset($settled[$finding->id]))) {
                 continue;
             }
             $key = $finding->patternKey ?? implode('|', $finding->scope);
@@ -47,7 +58,14 @@ final class FindingToMemoryPromotionPolicy
             $patternKey = $findings[0]->patternKey;
             $key = $patternKey ?? implode('|', $findings[0]->scope);
             $retiredNote = $patternKey === null ? null : ($retiredNotes[$patternKey] ?? null);
-            $recurrences = $retiredNote === null ? [] : $this->recurrences($findings, $retiredNote);
+            $open = array_values(array_filter(
+                $findings,
+                static fn (Finding $finding): bool => $finding->status === FindingStatus::VALIDATED && !isset($settled[$finding->id]),
+            ));
+            if ($open === []) {
+                continue;
+            }
+            $recurrences = $retiredNote === null ? [] : $this->recurrences($open, $retiredNote);
             if ($retiredNote !== null && $recurrences === []) {
                 continue;
             }
@@ -80,7 +98,7 @@ final class FindingToMemoryPromotionPolicy
                 continue;
             }
 
-            $wordingSource = $recurrences[0] ?? $findings[0];
+            $wordingSource = $recurrences[0] ?? $open[0];
             $memoryText = $wordingSource->validatedConclusion ?? $wordingSource->observation;
             $decisions[] = new EvolutionDecision(
                 EvolutionDecisionType::PROMOTION_CANDIDATE,
@@ -90,10 +108,10 @@ final class FindingToMemoryPromotionPolicy
                 [],
                 $distinctTasks,
                 $retiredNote === null
-                    ? 'Validated findings recur across independent tasks and have explicit repository scope.'
+                    ? 'Validated findings recur across independent tasks; review deterministic prevention before adding memory.'
                     : 'The problem occurred again after its LearningNote was retired.',
                 $retiredNote === null
-                    ? 'A reviewer must confirm the wording is durable memory rather than task-specific advice.'
+                    ? 'A reviewer must first check whether a deterministic test, rule or design change can prevent the problem; confirm memory wording only if durable guidance is still needed.'
                     : 'A reviewer must first check why the reason for retiring ' . $retiredNote->id . ' did not hold; repairing that check may be enough.',
                 $scopeList,
                 ['review source findings and confirm memory wording'],

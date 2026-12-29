@@ -10,6 +10,10 @@ use voku\AgentLearning\Cli;
 use voku\AgentLearning\DreamRequest;
 use voku\AgentLearning\DreamService;
 use voku\AgentLearning\EvolutionDecisionType;
+use voku\AgentLearning\FindingRepository;
+use voku\AgentLearning\FindingStatus;
+use voku\AgentLearning\FindingTransitionManager;
+use voku\AgentLearning\LearningCatalog;
 use voku\AgentLearning\ProposalTransitionManager;
 
 final class DreamServiceTest extends TestCase
@@ -85,15 +89,64 @@ final class DreamServiceTest extends TestCase
         $transitions->apply($this->root, $candidateId, 'maintainer', 'commit123', $this->root . '/validation.json');
         self::assertFileExists($this->root . '/proposals/applied/' . $candidateId . '.json');
 
-        // The same decision is suppressed instead of being offered for review again.
+        // Applying the proposal consolidates its Findings, so there is no new review work.
         $second = $service->run(new DreamRequest($this->root, $this->root));
         self::assertNotContains(EvolutionDecisionType::PROMOTION_CANDIDATE, array_map(static fn ($decision) => $decision->type, $second->result->decisions));
-        self::assertNotSame([], $second->result->suppressedDecisions);
+        self::assertSame([], $second->result->suppressedDecisions);
 
         // A new recurrence changes the evidence, so the group is reviewable again.
         $this->writeFinding('finding.2026-06-03.001', 'TASK-3');
         $third = $service->run(new DreamRequest($this->root, $this->root));
         self::assertContains(EvolutionDecisionType::PROMOTION_CANDIDATE, array_map(static fn ($decision) => $decision->type, $third->result->decisions));
+    }
+
+    public function testArchivedFindingsRemainEvidenceButDoNotGenerateNewWork(): void
+    {
+        $service = new DreamService();
+        $request = new DreamRequest($this->root, $this->root, writeCandidates: false);
+        self::assertCount(1, $service->run($request)->result->decisions);
+        $transitions = new FindingTransitionManager();
+        foreach (['finding.2026-06-01.001', 'finding.2026-06-02.001'] as $id) {
+            $transitions->transition($this->root, $id, FindingStatus::ARCHIVED, 'maintainer', reason: 'Regression check covers it.');
+        }
+
+        self::assertSame([], (new LearningCatalog($this->root))->openValidatedFindings());
+        $history = (new FindingRepository())->loadAll($this->root);
+        self::assertCount(2, $history);
+        foreach ($history as $finding) {
+            self::assertTrue($finding->isValidatedEvidence());
+            self::assertSame('Regression check covers it.', $finding->raw['status_reason']);
+        }
+        self::assertSame([], $service->run($request)->result->decisions);
+        $write = $service->run(new DreamRequest($this->root, $this->root, writeCandidates: true));
+        self::assertSame([], $write->writtenCandidateIds);
+        self::assertSame([], glob($this->root . '/proposals/candidate/*.json') ?: []);
+
+        // A confirmed recurrence of the explicit pattern can use the history, but not its old wording.
+        $this->writeFinding('finding.2026-06-03.001', 'TASK-3', conclusion: 'The regression check missed a case.');
+        $decisions = (new DreamService())->run($request)->result->decisions;
+        self::assertCount(1, $decisions);
+        self::assertSame(['finding.2026-06-01.001', 'finding.2026-06-02.001', 'finding.2026-06-03.001'], $decisions[0]->sourceFindings);
+        self::assertStringContainsString('The regression check missed a case.', (string) $decisions[0]->newText);
+        self::assertStringContainsString('deterministic', $decisions[0]->reason);
+        self::assertStringContainsString('deterministic', $decisions[0]->remainingUncertainty);
+    }
+
+    public function testScopeAloneDoesNotMakeAnArchivedFindingEvidenceOfANewRecurrence(): void
+    {
+        foreach (['finding.2026-06-01.001', 'finding.2026-06-02.001'] as $id) {
+            $this->writeFinding($id, $id === 'finding.2026-06-01.001' ? 'TASK-1' : 'TASK-2', patternKey: null);
+        }
+        (new FindingTransitionManager())->transition($this->root, 'finding.2026-06-01.001', FindingStatus::ARCHIVED, 'maintainer', reason: 'Fixed.');
+        self::assertSame([], (new DreamService())->run(new DreamRequest($this->root, $this->root))->result->decisions);
+    }
+
+    public function testConsolidatedHistoryAloneDoesNotGenerateMemory(): void
+    {
+        foreach (['finding.2026-06-01.001', 'finding.2026-06-02.001'] as $id) {
+            (new FindingTransitionManager())->transition($this->root, $id, FindingStatus::CONSOLIDATED, 'maintainer');
+        }
+        self::assertSame([], (new DreamService())->run(new DreamRequest($this->root, $this->root))->result->decisions);
     }
 
     public function testTheCliReportsWhatTheServiceDecides(): void
@@ -117,7 +170,7 @@ final class DreamServiceTest extends TestCase
         new DreamRequest($this->root, reviewHorizonDays: 0);
     }
 
-    private function writeFinding(string $id, string $taskId): void
+    private function writeFinding(string $id, string $taskId, string $conclusion = 'Conclusion is validated.', ?string $patternKey = 'dream.service'): void
     {
         file_put_contents($this->root . '/findings/validated/' . $id . '.json', json_encode([
             'id' => $id,
@@ -129,12 +182,12 @@ final class DreamServiceTest extends TestCase
             'observation' => 'Observation is concrete.',
             'evidence' => [['type' => 'file_reference', 'path' => 'src/Example.php', 'line' => 1]],
             'hypothesis' => 'Hypothesis is distinct.',
-            'validated_conclusion' => 'Conclusion is validated.',
+            'validated_conclusion' => $conclusion,
             'confidence' => 'high',
             'validation_status' => 'validated',
             'status' => 'validated',
             'sensitivity' => 'public',
-            'pattern_key' => 'dream.service',
+            'pattern_key' => $patternKey,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }
 
