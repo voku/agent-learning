@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.27.6] - 2026-12-29
+
 ### Fixed
 
 - Dream and guidance evaluation no longer propose new memory from only archived, consolidated or already cited Findings with an evidence-backed active LearningNote. A new confirmed Finding can use the history of the same explicit pattern, but wording comes from the open Finding; a shared file path alone does not establish a recurrence of settled work. Review candidates ask whether a deterministic check or design change can prevent the problem before adding memory. Archived evidence remains available for audit.
