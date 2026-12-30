@@ -4,7 +4,7 @@
 
 ### Added
 
-- `agent-learning overview` lists every Finding, Proposal and LearningNote of a root with its status and what it waits for: a check, handling, a decision, the application of an approved change, or new evidence. `agent-learning show <id>` prints one record in full with the records it is linked to, the review facts, the decisions the owner accepts for its status and its revision. Both are read-only, take `--format json` and never recommend a decision. PHP hosts use `LearningInspector`.
+- `agent-learning overview` lists every Finding, Proposal and LearningNote of a root with its status and what it waits for: a check, handling, a decision, the application of an approved change, or new evidence. `agent-learning show <id>` prints one record in full with the records it is linked to, the review facts, the decisions the owner accepts for its status and its revision. Both are read-only, take `--format json` and never recommend a decision. In a project that has recorded nothing yet, `overview` prints an empty list instead of an error. PHP hosts use `LearningInspector`.
 - `proposal-approve`, `proposal-reject`, `proposal-acknowledge` and `finding-transition` take `--revision` with the revision that `show` printed. They refuse a record that changed after a person read it.
 - `FindingProjection` holds the hypothesis, the author, the classification and why the status changed. `ProposalProjection` holds who rejected a Proposal, and why it was proposed after a decision replaced `reason`.
 

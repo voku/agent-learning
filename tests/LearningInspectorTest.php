@@ -291,6 +291,23 @@ final class LearningInspectorTest extends TestCase
         self::assertSame([], $proposal['actions']);
     }
 
+    public function testAProjectThatRecordedNothingYetHasAnEmptyOverview(): void
+    {
+        $learning = $this->root . '/fresh/.agent-loop/learning';
+        mkdir(dirname($learning), 0777, true);
+        [$missing, $json] = $this->cli('overview', '--root', $learning, '--format', 'json');
+        mkdir($learning);
+        [$empty, $sameJson] = $this->cli('overview', '--root', $learning, '--format', 'json');
+
+        self::assertSame([0, 0], [$missing, $empty]);
+        self::assertSame($json, $sameJson);
+        self::assertSame([], json_decode($json, true, 512, JSON_THROW_ON_ERROR)['records'] ?? null);
+
+        file_put_contents($learning . '/something.txt', '');
+        self::assertSame(1, $this->cli('overview', '--root', $learning)[0], 'a directory with other files is no learning root');
+        self::assertSame(1, $this->cli('overview', '--root', $this->root . '/fresh/typo')[0]);
+    }
+
     private function inspector(): LearningInspector
     {
         return new LearningInspector($this->root, $this->root);
@@ -311,7 +328,11 @@ final class LearningInspectorTest extends TestCase
     private function cli(string ...$arguments): array
     {
         $process = proc_open(
-            [PHP_BINARY, dirname(__DIR__) . '/bin/agent-learning', ...array_values($arguments), '--root', $this->root, ...(in_array($arguments[0], ['overview', 'show'], true) ? ['--project-root', $this->root] : [])],
+            [PHP_BINARY, dirname(__DIR__) . '/bin/agent-learning', ...array_values($arguments), ...match (true) {
+                in_array('--root', $arguments, true) => [],
+                in_array($arguments[0], ['overview', 'show'], true) => ['--root', $this->root, '--project-root', $this->root],
+                default => ['--root', $this->root],
+            }],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );

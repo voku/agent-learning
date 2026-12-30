@@ -472,7 +472,10 @@ final class Cli
     private function overviewCommand(array $tokens): int
     {
         $parsed = $this->parseOptions($tokens);
-        $overview = $this->inspector($parsed['options'], 'overview')->overview();
+        $root = $this->stringOption($parsed['options'], 'root');
+        $overview = $root !== null && (new LearningRootResolver())->isUnusedProjectRoot($root)
+            ? (new LearningInspector($root, dirname($root, 2)))->overview()
+            : $this->inspector($parsed['options'], 'overview')->overview();
         if ($this->stringOption($parsed['options'], 'format') === 'json') {
             $this->writeJson($overview);
 

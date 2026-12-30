@@ -51,6 +51,20 @@ final class LearningRootResolver
         return array_values(array_unique($directories));
     }
 
+    /**
+     * Whether this is the `.agent-loop/learning` of a project that has recorded nothing yet: it is missing or empty.
+     * Any other path without records is more likely a wrong path, so it stays an error.
+     */
+    public function isUnusedProjectRoot(string $root): bool
+    {
+        $path = rtrim(str_replace('\\', '/', $root), '/');
+        if (!str_ends_with('/' . $path, '/' . self::DEFAULT_LEARNING_ROOT) || !is_dir(dirname($path))) {
+            return false;
+        }
+
+        return !file_exists($path) || (is_dir($path) && array_diff((array) scandir($path), ['.', '..', '.derived']) === []);
+    }
+
     private function discover(?string $startDirectory): string
     {
         $start = $startDirectory ?? getcwd();
