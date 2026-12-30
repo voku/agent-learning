@@ -162,6 +162,6 @@ final class FindingTransitionManager
 
         $proposalsById = (new ProposalRepository())->loadAll($root, $findingsById);
         (new DecisionHistoryValidator())->validateHistory($root, $proposalsById);
-        (new OutcomeRepository())->loadAll($root, $proposalsById);
+        (new OutcomeRepository())->loadAll($root);
     }
 }

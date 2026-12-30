@@ -196,6 +196,30 @@ final class ConsolidationHandoffTest extends TestCase
         self::assertStringContainsString('"kind": "author_consolidation_result"', $output);
     }
 
+    public function testThePromptShowsTheRecordedOutcomesOfTheSuppliedGuidance(): void
+    {
+        $finding = $this->createFinding('finding.2026-12-03.b00006', LearningClassification::ADD_LEARNING_NOTE, 'PROJ#1', '/^PROJ#[0-9]+$/');
+        file_put_contents($this->root . '/guidance.md', "---\nid: skill.unit-testing\ntype: skill\nscope: src/\n---\nUse one DDL source.\n");
+        if (!is_dir($this->root . '/history')) {
+            mkdir($this->root . '/history');
+        }
+        $lines = '';
+        foreach (['skill.unit-testing' => 'guidance-outcome.2026-12-03.001', 'skill.other' => 'guidance-outcome.2026-12-03.002'] as $guidance => $id) {
+            $lines .= json_encode([
+                'schema_version' => '1.0', 'id' => $id, 'compilation_id' => 'compilation.PROJ-1.001', 'task_id' => 'PROJ#1',
+                'guidance_id' => $guidance, 'outcome' => 'harmful', 'applied' => true, 'comment' => 'It named the wrong schema.',
+                'commit' => 'abc', 'recorded_by' => 'lars', 'recorded_at' => '2026-12-03T12:00:00+00:00',
+            ], JSON_THROW_ON_ERROR) . "\n";
+        }
+        file_put_contents($this->root . '/history/outcomes.jsonl', $lines);
+
+        $this->prepareJson(['--finding', $finding, '--task-id-pattern', '/^PROJ#[0-9]+$/', '--guidance', 'guidance.md', '--output', $this->project . '/input.md']);
+
+        $prompt = (string) file_get_contents($this->project . '/input.md');
+        self::assertStringContainsString('guidance-outcome.2026-12-03.001', $prompt);
+        self::assertStringNotContainsString('guidance-outcome.2026-12-03.002', $prompt);
+    }
+
     /**
      * A split must keep the selection context: the custom task-ID pattern the
      * Findings need and the supplied guidance. Each printed command runs as is

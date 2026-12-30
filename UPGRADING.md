@@ -1,5 +1,18 @@
 # Upgrading
 
+## Session summaries leave the outcome history
+
+Earlier versions wrote a session summary (`outcome.*`) into `history/outcomes.jsonl`. It names no Recall compilation, so no statistic or promotion decision could use it. It is no longer read: every command that loads the history stops with an error that names the migration.
+
+```bash
+vendor/bin/agent-learning migrate --check   # says what would change
+vendor/bin/agent-learning migrate
+```
+
+In an Agent Loop project, `vendor/bin/agent-loop setup migrate` does it together with everything else that needs migrating. The lines move unchanged to `history/outcome-summaries.jsonl`, which nothing reads, so the evidence is kept. The output names guidance that a summary called harmful: Recall derived a warning from that, which it no longer shows, so review that guidance now. A history that you keep in another file (`guidance-evaluate --outcome-history PATH`) needs `agent-learning migrate --outcome-history PATH`. Run `history-rebuild` afterwards if you use the history projections, and commit the result.
+
+PHP API: `OutcomeRepository::loadAll()` takes only the root, and `GuidanceOutcomeEventRepository::countLegacyRecords()` is gone.
+
 ## Selection history lines may hold a whole compilation (0.27.0)
 
 A line of `history/recall-selections.jsonl` may now be a schema `2.0` `recall-compilation` record that stands for every selection event of one Recall compilation. `RecallSelectionEventRepository::load()` expands it, so code that loads events through it needs no change.

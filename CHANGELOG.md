@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+
+- `agent-learning migrate` moves the `outcome.*` session summaries of earlier versions unchanged out of `history/outcomes.jsonl` into `history/outcome-summaries.jsonl`. `--check` only says what would change and exits 1 if anything would; `--format json` is for hosts, as is `OutcomeHistoryMigration`.
+
+### Changed
+
+- **Breaking:** `history/outcomes.jsonl` holds `guidance-outcome.*` events only. A summary of an earlier version is refused by an error that names `migrate`, instead of being validated and then left out of every statistic with a warning. `OutcomeRepository::loadAll()` takes only the root; `GuidanceOutcomeEventRepository::countLegacyRecords()` is removed. See [UPGRADING.md](UPGRADING.md#session-summaries-leave-the-outcome-history).
+
+### Fixed
+
+- `prepare` shows the recorded outcomes of the supplied guidance and of rejected proposals again. It still looked for the fields of the old session summary, so no current event ever reached the prompt.
+
 ## [0.27.6] - 2026-12-29
 
 ### Fixed

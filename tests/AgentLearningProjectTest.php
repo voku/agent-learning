@@ -125,13 +125,13 @@ final class AgentLearningProjectTest extends TestCase
         self::assertStringContainsString('prepare selection matched no validated findings', implode("\n", $output));
     }
 
-    public function testCliValidateCommandFailsOnUnknownProposalReferenceInOutcomes(): void
+    public function testCliValidateRefusesASummaryOfAnEarlierVersionAndNamesTheMigration(): void
     {
         $root = $this->createLearningRoot();
         $outcome = [
             'id' => 'outcome.2026-06-20.001',
             'task_id' => 'PROJECT-204',
-            'applied_proposals' => ['proposal.nonexistent'],
+            'applied_proposals' => [],
             'guidance_used' => [],
             'result' => 'successful',
             'recorded_by' => 'lars',
@@ -149,7 +149,7 @@ final class AgentLearningProjectTest extends TestCase
         exec($command, $output, $exitCode);
 
         self::assertSame(1, $exitCode, implode("\n", $output));
-        self::assertStringContainsString('outcome references unknown proposal', implode("\n", $output));
+        self::assertStringContainsString('agent-learning migrate', implode("\n", $output));
     }
 
     private function createLearningRoot(): string

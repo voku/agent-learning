@@ -17,7 +17,7 @@ final class LearningRepositoryValidator
         $proposalsById = (new ProposalRepository())->loadAll($root, $findingsById);
         $this->validateLineage($findingsById, $proposalsById, $root);
         (new DecisionHistoryValidator())->validateHistory($root, $proposalsById);
-        $outcomes = (new OutcomeRepository())->loadAll($root, $proposalsById);
+        $outcomes = (new OutcomeRepository())->loadAll($root);
         $recallSelectionEvents = (new RecallSelectionEventRepository())->load($root);
         $guidanceOutcomeEvents = (new GuidanceOutcomeEventRepository())->load($root);
         (new GuidanceUsageProjector())->project($recallSelectionEvents, $guidanceOutcomeEvents);
