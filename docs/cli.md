@@ -10,6 +10,15 @@ Review queues and maintenance:
 # Validate findings, proposals, and decision history
 vendor/bin/agent-learning validate --root=infra/doc/agent-learning
 
+# List every Finding, Proposal and LearningNote with what it waits for (--format json for a user interface)
+vendor/bin/agent-learning overview --root=infra/doc/agent-learning
+
+# Show one record in full: links, review facts, possible decisions and its revision
+vendor/bin/agent-learning show finding.2026-06-08.001 --root=infra/doc/agent-learning
+
+# Decide about exactly the record that was shown; a changed record is refused
+vendor/bin/agent-learning proposal-reject proposal.2026-06-08.001 --by=NAME --reason=TEXT --revision=SHA256 --root=infra/doc/agent-learning
+
 # List candidate/approved proposals with deterministic review facts (read-only, never recommends)
 vendor/bin/agent-learning proposal-queue --root=infra/doc/agent-learning --probe=MEMORY.md
 

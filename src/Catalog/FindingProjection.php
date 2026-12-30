@@ -31,6 +31,14 @@ final readonly class FindingProjection
          * moment instead. Null without a conclusion.
          */
         public ?string $validatedAt = null,
+        public string $hypothesis = '',
+        public string $createdBy = '',
+        public ?string $validatedBy = null,
+        public ?string $classification = null,
+        // Why, by whom and when the Finding got its status, when a transition stated a reason.
+        public ?string $statusReason = null,
+        public ?string $statusChangedBy = null,
+        public ?string $statusChangedAt = null,
     ) {
     }
 
@@ -54,7 +62,22 @@ final readonly class FindingProjection
             $finding->validatedConclusion === null
                 ? null
                 : (is_string($finding->raw['validated_at'] ?? null) ? $finding->raw['validated_at'] : $finding->createdAt),
+            self::recordedString($finding, 'hypothesis') ?? '',
+            self::recordedString($finding, 'created_by') ?? '',
+            self::recordedString($finding, 'validated_by'),
+            $finding->classification?->value,
+            self::recordedString($finding, 'status_reason'),
+            self::recordedString($finding, 'status_changed_by'),
+            self::recordedString($finding, 'status_changed_at'),
         );
+    }
+
+    /** A recorded field, or null when the record carries none. */
+    private static function recordedString(Finding $finding, string $key): ?string
+    {
+        $value = $finding->raw[$key] ?? null;
+
+        return is_string($value) && trim($value) !== '' ? $value : null;
     }
 
     /** @return array<string, mixed> */
@@ -66,9 +89,16 @@ final readonly class FindingProjection
             'task_id' => $this->taskId,
             'session' => $this->session,
             'created_at' => $this->createdAt,
+            'created_by' => $this->createdBy,
             'observation' => $this->observation,
+            'hypothesis' => $this->hypothesis,
             'validated_conclusion' => $this->validatedConclusion,
             'validated_at' => $this->validatedAt,
+            'validated_by' => $this->validatedBy,
+            'classification' => $this->classification,
+            'status_reason' => $this->statusReason,
+            'status_changed_by' => $this->statusChangedBy,
+            'status_changed_at' => $this->statusChangedAt,
             'confidence' => $this->confidence,
             'scope' => $this->scope,
             'evidence' => $this->evidence,

@@ -45,6 +45,7 @@ final class FindingTransitionManager
      * @param string        $findingId
      * @param FindingStatus $targetStatus
      * @param string        $actor
+     * @param string|null   $revision the revision that was shown; a record that changed since is refused
      * @throws ValidationException
      */
     public function transition(
@@ -55,6 +56,7 @@ final class FindingTransitionManager
         ?string $validatedConclusion = null,
         ?string $reason = null,
         ?string $taskIdPattern = null,
+        ?string $revision = null,
     ): void
     {
         if (trim($actor) === '') {
@@ -62,6 +64,7 @@ final class FindingTransitionManager
         }
 
         $currentPath = $this->resolveFindingPath($findingId, $root);
+        RecordRevision::assertShown($currentPath, $findingId, $revision);
         $originalContent = file_get_contents($currentPath);
         if ($originalContent === false) {
             throw new ValidationException($currentPath, null, $findingId, 'cannot read finding file');

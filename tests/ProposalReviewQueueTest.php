@@ -56,7 +56,8 @@ final class ProposalReviewQueueTest extends TestCase
 
         $byId = $this->byId($this->queue());
 
-        self::assertSame(['proposal-approve', 'proposal-reject', 'proposal-acknowledge'], $byId['proposal.2026-06-08.001']->allowedTransitions);
+        // approve() refuses a proposal that changes nothing, so the queue must not offer it.
+        self::assertSame(['proposal-reject', 'proposal-acknowledge'], $byId['proposal.2026-06-08.001']->allowedTransitions);
         self::assertSame(['proposal-approve', 'proposal-reject'], $byId['proposal.2026-06-08.002']->allowedTransitions);
         self::assertSame(['proposal-mark-applied'], $byId['proposal.2026-06-08.003']->allowedTransitions);
     }

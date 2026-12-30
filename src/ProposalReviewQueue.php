@@ -169,16 +169,10 @@ final readonly class ProposalReviewQueue
     /** @return list<string> */
     private function allowedTransitions(ProposalProjection $proposal): array
     {
-        if ($proposal->status === ProposalStatus::APPROVED->value) {
-            return ['proposal-mark-applied'];
-        }
-
-        $transitions = ['proposal-approve', 'proposal-reject'];
-        if ($proposal->action === Action::NO_DURABLE_LEARNING->value) {
-            $transitions[] = 'proposal-acknowledge';
-        }
-
-        return $transitions;
+        return array_map(
+            static fn (RecordAction $action): string => $action->command,
+            RecordAction::forProposal(ProposalStatus::from($proposal->status), Action::from($proposal->action)),
+        );
     }
 
     private function normalise(string $text): string

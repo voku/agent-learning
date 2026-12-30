@@ -54,22 +54,25 @@ final class ProposalTransitionManager
      * @param string $root
      * @param string $proposalId
      * @param string $actor
+     * @param string|null $revision the revision that was shown; a record that changed since is refused
      * @throws ValidationException
      */
-    public function approve(string $root, string $proposalId, string $actor): void
+    public function approve(string $root, string $proposalId, string $actor, ?string $revision = null): void
     {
         if (trim($actor) === '') {
             throw new ValidationException('', null, $proposalId, 'actor name must be explicit');
         }
 
         $proposalPath = $this->resolveProposalPath($proposalId, $root);
+        RecordRevision::assertShown($proposalPath, $proposalId, $revision);
+        $read = RecordRevision::ofFile($proposalPath, $proposalId);
         $proposal = (new ProposalParser())->parseFile($proposalPath);
 
         if ($proposal->status !== ProposalStatus::CANDIDATE) {
             throw new ValidationException($proposalPath, null, $proposalId, 'proposal is not a candidate');
         }
 
-        if ($proposal->action === Action::NO_DURABLE_LEARNING || $proposal->action === Action::REJECT) {
+        if (!$proposal->action->canBeApproved()) {
             throw new ValidationException($proposalPath, null, $proposalId, 'proposal with action ' . $proposal->action->value . ' cannot be approved');
         }
 
@@ -119,7 +122,7 @@ final class ProposalTransitionManager
             'approved_at' => $nowStr,
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
 
-        $this->persistTransition($root, $proposalId, $proposalPath, $targetPath, $updatedContent, $decisionsPath, $decisionLine, 'approval');
+        $this->persistTransition($root, $proposalId, $proposalPath, $targetPath, $updatedContent, $decisionsPath, $decisionLine, 'approval', $read);
     }
 
     /**
@@ -129,9 +132,10 @@ final class ProposalTransitionManager
      * @param string $proposalId
      * @param string $actor
      * @param string $reason
+     * @param string|null $revision the revision that was shown; a record that changed since is refused
      * @throws ValidationException
      */
-    public function reject(string $root, string $proposalId, string $actor, string $reason): void
+    public function reject(string $root, string $proposalId, string $actor, string $reason, ?string $revision = null): void
     {
         if (trim($actor) === '') {
             throw new ValidationException('', null, $proposalId, 'actor name must be explicit');
@@ -141,6 +145,8 @@ final class ProposalTransitionManager
         }
 
         $proposalPath = $this->resolveProposalPath($proposalId, $root);
+        RecordRevision::assertShown($proposalPath, $proposalId, $revision);
+        $read = RecordRevision::ofFile($proposalPath, $proposalId);
         $proposal = (new ProposalParser())->parseFile($proposalPath);
 
         if ($proposal->status !== ProposalStatus::CANDIDATE) {
@@ -172,7 +178,7 @@ final class ProposalTransitionManager
             'reason' => $reason,
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
 
-        $this->persistTransition($root, $proposalId, $proposalPath, $targetPath, $updatedContent, $rejectedPath, $rejectionLine, 'rejection');
+        $this->persistTransition($root, $proposalId, $proposalPath, $targetPath, $updatedContent, $rejectedPath, $rejectionLine, 'rejection', $read);
         $this->consolidateSourceFindings($root, $proposal, $actor, 'rejection');
     }
 
@@ -188,9 +194,10 @@ final class ProposalTransitionManager
      * @param string $proposalId
      * @param string $actor
      * @param string $reason
+     * @param string|null $revision the revision that was shown; a record that changed since is refused
      * @throws ValidationException
      */
-    public function acknowledge(string $root, string $proposalId, string $actor, string $reason): void
+    public function acknowledge(string $root, string $proposalId, string $actor, string $reason, ?string $revision = null): void
     {
         if (trim($actor) === '') {
             throw new ValidationException('', null, $proposalId, 'actor name must be explicit');
@@ -200,6 +207,8 @@ final class ProposalTransitionManager
         }
 
         $proposalPath = $this->resolveProposalPath($proposalId, $root);
+        RecordRevision::assertShown($proposalPath, $proposalId, $revision);
+        $read = RecordRevision::ofFile($proposalPath, $proposalId);
         $proposal = (new ProposalParser())->parseFile($proposalPath);
 
         if ($proposal->status !== ProposalStatus::CANDIDATE) {
@@ -236,7 +245,7 @@ final class ProposalTransitionManager
             'reason' => $reason,
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
 
-        $this->persistTransition($root, $proposalId, $proposalPath, $targetPath, $updatedContent, $acknowledgedPath, $acknowledgementLine, 'acknowledgement');
+        $this->persistTransition($root, $proposalId, $proposalPath, $targetPath, $updatedContent, $acknowledgedPath, $acknowledgementLine, 'acknowledgement', $read);
         $this->consolidateSourceFindings($root, $proposal, $actor, 'acknowledgement');
     }
 
@@ -1160,6 +1169,7 @@ final class ProposalTransitionManager
         }
 
         $proposalPath = $this->resolveProposalPath($proposalId, $root);
+        $read = RecordRevision::ofFile($proposalPath, $proposalId);
         $proposal = (new ProposalParser())->parseFile($proposalPath);
 
         if ($proposal->status !== ProposalStatus::APPROVED) {
@@ -1222,7 +1232,7 @@ final class ProposalTransitionManager
             'validation' => $validationData,
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
 
-        $this->persistTransition($root, $proposalId, $proposalPath, $targetPath, $updatedContent, $decisionsPath, $decisionLine, 'apply');
+        $this->persistTransition($root, $proposalId, $proposalPath, $targetPath, $updatedContent, $decisionsPath, $decisionLine, 'apply', $read);
         $this->consolidateSourceFindings($root, $proposal, $actor, 'apply');
     }
 
@@ -1329,6 +1339,7 @@ final class ProposalTransitionManager
      * to close.
      *
      * @param (Closure(): string)|null $historyLine
+     * @param string $read the revision the new content was built from, read before the lock
      * @throws ValidationException when the write fails or leaves the root invalid
      */
     private function persistTransition(
@@ -1340,6 +1351,7 @@ final class ProposalTransitionManager
         ?string $historyPath,
         ?Closure $historyLine,
         string $transition,
+        string $read,
     ): void {
         $this->withRootLock($root, function () use (
             $root,
@@ -1350,7 +1362,9 @@ final class ProposalTransitionManager
             $historyPath,
             $historyLine,
             $transition,
+            $read,
         ): void {
+            RecordRevision::assertShown($proposalPath, $proposalId, $read);
             $this->persistTransitionLocked(
                 $root,
                 $proposalId,
