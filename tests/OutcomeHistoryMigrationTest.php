@@ -83,6 +83,38 @@ final class OutcomeHistoryMigrationTest extends TestCase
         self::assertSame('', file_get_contents($this->root . '/history/outcomes.jsonl'));
     }
 
+    public function testAnotherHistoryFileIsMigratedWithTheCommandThatTheErrorNames(): void
+    {
+        $path = $this->root . '/history/custom.jsonl';
+        file_put_contents($path, self::SUMMARY . "\n" . self::EVENT . "\n");
+
+        try {
+            (new GuidanceOutcomeEventRepository())->load($this->root, $path);
+            self::fail('A summary must not be left out silently.');
+        } catch (ValidationException $exception) {
+            self::assertStringContainsString('agent-learning migrate --outcome-history ' . $path, $exception->getMessage());
+        }
+
+        self::assertSame([], (new OutcomeHistoryMigration())->plan($this->root));
+        [$exit, $applied] = $this->migrate('--outcome-history', 'history/custom.jsonl');
+
+        self::assertSame([0, true], [$exit, $applied['applied']]);
+        self::assertCount(1, (new GuidanceOutcomeEventRepository())->load($this->root, $path));
+        self::assertSame(self::SUMMARY . "\n", file_get_contents($this->root . '/history/outcome-summaries.jsonl'));
+    }
+
+    public function testTheArchiveIsNoMoreReadableThanTheHistory(): void
+    {
+        $this->history(self::SUMMARY);
+        chmod($this->root . '/history/outcomes.jsonl', 0o600);
+
+        (new OutcomeHistoryMigration())->apply($this->root);
+
+        clearstatcache();
+        self::assertSame(0o600, fileperms($this->root . '/history/outcome-summaries.jsonl') & 0o777);
+        self::assertSame(0o600, fileperms($this->root . '/history/outcomes.jsonl') & 0o777);
+    }
+
     public function testNothingIsNeededWithoutAHistory(): void
     {
         self::assertSame([], (new OutcomeHistoryMigration())->apply($this->root));

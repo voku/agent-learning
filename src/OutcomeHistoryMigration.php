@@ -21,7 +21,8 @@ final class OutcomeHistoryMigration
     public const string HINT = 'Run "agent-learning migrate", or "agent-loop setup migrate" in an Agent Loop project. '
         . 'With --check either one only says what it would change.';
 
-    private const string HISTORY = 'history/outcomes.jsonl';
+    public const string HISTORY = 'history/outcomes.jsonl';
+
     private const string ARCHIVE = 'history/outcome-summaries.jsonl';
     private const string LOCK = 'history/.event-history.lock';
 
@@ -30,10 +31,24 @@ final class OutcomeHistoryMigration
         return is_string($id) && str_starts_with($id, 'outcome.');
     }
 
-    /** @return list<array{kind: string, path: string, to: string|null, reason: string}> what a migration changes; empty when nothing is needed */
-    public function plan(string $root): array
+    /** The command that migrates the history in $file, for the message that refuses it. */
+    public static function hint(string $file): string
     {
-        [$summaries] = $this->split($root);
+        return basename($file) === basename(self::HISTORY)
+            ? self::HINT
+            : 'Run "agent-learning migrate --outcome-history ' . $file . '".';
+    }
+
+    /**
+     * @param string $history a path below the root, or an absolute one
+     *
+     * @return list<array{kind: string, path: string, to: string|null, reason: string}> what a migration changes; empty when nothing is needed
+     *
+     * @phpstan-impure it reads the file, which another run may have changed
+     */
+    public function plan(string $root, string $history = self::HISTORY): array
+    {
+        [$summaries] = $this->split($this->absolute($root, $history));
         $harmful = [];
         foreach ($summaries as $line) {
             $record = json_decode($line, true);
@@ -44,18 +59,22 @@ final class OutcomeHistoryMigration
 
         return $summaries === [] ? [] : [[
             'kind' => 'move-records',
-            'path' => self::HISTORY,
+            'path' => $history,
             'to' => self::ARCHIVE,
             'reason' => count($summaries) . ' session summaries of an earlier version'
                 . ($harmful === [] ? '' : '; they called this guidance harmful, review it: ' . implode(', ', $harmful)),
         ]];
     }
 
-    /** @return list<array{kind: string, path: string, to: string|null, reason: string}> what was changed */
-    public function apply(string $root): array
+    /**
+     * @param string $history a path below the root, or an absolute one
+     *
+     * @return list<array{kind: string, path: string, to: string|null, reason: string}> what was changed
+     */
+    public function apply(string $root, string $history = self::HISTORY): array
     {
         $root = rtrim($root, '/');
-        if ($this->plan($root) === []) {
+        if ($this->plan($root, $history) === []) {
             return [];
         }
         $lock = fopen($root . '/' . self::LOCK, 'c');
@@ -66,15 +85,20 @@ final class OutcomeHistoryMigration
             if (!flock($lock, LOCK_EX | LOCK_NB)) {
                 throw new RuntimeException('the event history is being written; nothing was migrated, try again');
             }
-            $steps = $this->plan($root);
-            [$summaries, $events] = $this->split($root);
+            // Again, now under the lock: another run may have finished in between, and then there is nothing to rewrite.
+            $steps = $this->plan($root, $history);
+            if ($steps === []) {
+                return [];
+            }
+            $path = $this->absolute($root, $history);
+            [$summaries, $events] = $this->split($path);
 
             // The archive first: a run that was interrupted leaves the lines in both files, and the next one, which
             // skips what the archive already has, finishes it.
             $archive = $root . '/' . self::ARCHIVE;
             $archived = is_file($archive) ? $this->lines($archive) : [];
-            $this->replace($archive, [...$archived, ...array_diff($summaries, $archived)]);
-            $this->replace($root . '/' . self::HISTORY, $events);
+            $this->replace($archive, [...$archived, ...array_diff($summaries, $archived)], $path);
+            $this->replace($path, $events, $path);
 
             return $steps;
         } finally {
@@ -84,9 +108,8 @@ final class OutcomeHistoryMigration
     }
 
     /** @return array{list<string>, list<string>} the summary lines and all others, each unchanged and in order */
-    private function split(string $root): array
+    private function split(string $path): array
     {
-        $path = rtrim($root, '/') . '/' . self::HISTORY;
         $summaries = [];
         $others = [];
         foreach (is_file($path) ? $this->lines($path) : [] as $line) {
@@ -116,15 +139,26 @@ final class OutcomeHistoryMigration
         return $lines;
     }
 
-    /** @param list<string> $lines */
-    private function replace(string $path, array $lines): void
+    private function absolute(string $root, string $history): string
+    {
+        return str_starts_with($history, '/') || preg_match('~^[A-Za-z]:[\\\\/]~', $history) === 1 ? $history : rtrim($root, '/') . '/' . $history;
+    }
+
+    /**
+     * @param list<string> $lines
+     * @param string $source where the lines are from: a new file gets the permissions of that one, never wider ones
+     */
+    private function replace(string $path, array $lines, string $source): void
     {
         $content = $lines === [] ? '' : implode("\n", $lines) . "\n";
         $temporary = $path . '.migrate-' . bin2hex(random_bytes(6));
-        $permissions = is_file($path) ? fileperms($path) : false;
+        $permissions = fileperms(is_file($path) ? $path : $source);
         try {
-            if (file_put_contents($temporary, $content) !== strlen($content)
-                || ($permissions !== false && !chmod($temporary, $permissions & 0o777))
+            // The permissions first, so that no other user can read the content in between.
+            if ($permissions === false
+                || !touch($temporary)
+                || !chmod($temporary, $permissions & 0o777)
+                || file_put_contents($temporary, $content) !== strlen($content)
                 || !rename($temporary, $path)
             ) {
                 throw new RuntimeException('cannot write ' . $path);

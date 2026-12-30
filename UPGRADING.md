@@ -9,7 +9,7 @@ vendor/bin/agent-learning migrate --check   # says what would change
 vendor/bin/agent-learning migrate
 ```
 
-In an Agent Loop project, `vendor/bin/agent-loop setup migrate` does it together with everything else that needs migrating. The lines move unchanged to `history/outcome-summaries.jsonl`, which nothing reads, so the evidence is kept. The output names guidance that a summary called harmful: Recall derived a warning from that, which it no longer shows, so review that guidance now. Run `history-rebuild` afterwards if you use the history projections, and commit the result.
+In an Agent Loop project, `vendor/bin/agent-loop setup migrate` does it together with everything else that needs migrating. The lines move unchanged to `history/outcome-summaries.jsonl`, which nothing reads, so the evidence is kept. The output names guidance that a summary called harmful: Recall derived a warning from that, which it no longer shows, so review that guidance now. A history that you keep in another file (`guidance-evaluate --outcome-history PATH`) needs `agent-learning migrate --outcome-history PATH`. Run `history-rebuild` afterwards if you use the history projections, and commit the result.
 
 PHP API: `OutcomeRepository::loadAll()` takes only the root, and `GuidanceOutcomeEventRepository::countLegacyRecords()` is gone.
 

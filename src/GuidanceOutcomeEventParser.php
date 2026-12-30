@@ -22,7 +22,7 @@ final class GuidanceOutcomeEventParser
     {
         $id = is_string($record['id'] ?? null) ? $record['id'] : null;
         if (OutcomeHistoryMigration::isSummaryId($id)) {
-            throw new ValidationException($file, $line, $id, 'the record is a session summary of an earlier version. ' . OutcomeHistoryMigration::HINT);
+            throw new ValidationException($file, $line, $id, 'the record is a session summary of an earlier version. ' . OutcomeHistoryMigration::hint($file));
         }
         $this->redactionGuard->assertSafeValue($record, $file, $line, $id);
         if (($record['schema_version'] ?? null) !== '1.0') {

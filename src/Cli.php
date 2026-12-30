@@ -337,7 +337,8 @@ final class Cli
             throw new ValidationException($root, null, null, 'migrate supports --format text or json');
         }
         $migration = new OutcomeHistoryMigration();
-        $steps = $check ? $migration->plan($root) : $migration->apply($root);
+        $history = $this->stringOption($parsed['options'], 'outcome-history') ?? OutcomeHistoryMigration::HISTORY;
+        $steps = $check ? $migration->plan($root, $history) : $migration->apply($root, $history);
         if ($format === 'json') {
             $this->write(json_encode([
                 'schema_version' => '1.0',
@@ -1645,7 +1646,7 @@ final class Cli
             . "  --constraint-generation-dir PATH Base directory for generated constraint packages.\n"
             . "  --active-constraints-dir PATH Directory for active constraint manifests.\n"
             . "  --selection-history PATH Recall selection JSONL path for guidance-evaluate.\n"
-            . "  --outcome-history PATH Guidance outcome JSONL path for guidance-evaluate.\n"
+            . "  --outcome-history PATH Guidance outcome JSONL path for guidance-evaluate and migrate.\n"
             . "  --write-candidates       Write only candidate proposal files from eligible decisions.\n"
             . "  --dry-run                For dream: render the review queue without writing candidate proposals.\n"
             . "  --report PATH            For dream: write the deterministic JSON report to PATH.\n"
