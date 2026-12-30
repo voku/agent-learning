@@ -41,6 +41,7 @@ final class Cli
             'history-rebuild' => $this->historyRebuildCommand(...),
             'history-status' => $this->historyStatusCommand(...),
             'history-compact' => $this->historyCompactCommand(...),
+            'migrate' => $this->migrateCommand(...),
             'lineage-rebuild' => $this->lineageRebuildCommand(...),
             'backlog' => $this->backlogCommand(...),
             'proposal-queue' => $this->proposalQueueCommand(...),
@@ -90,19 +91,10 @@ final class Cli
         $findingsById = $this->validateFindings($root, $this->stringOption($parsed['options'], 'task-id-pattern'));
         $proposalsById = (new ProposalRepository())->loadAll($root, $findingsById);
         (new DecisionHistoryValidator())->validateHistory($root, $proposalsById);
-        (new OutcomeRepository())->loadAll($root, $proposalsById);
+        (new OutcomeRepository())->loadAll($root);
 
         $selectionEvents = (new RecallSelectionEventRepository())->load($root, $selectionHistory);
-        $guidanceOutcomeEventRepository = new GuidanceOutcomeEventRepository();
-        $outcomeEvents = $guidanceOutcomeEventRepository->load($root, $outcomeHistory);
-        $legacyOutcomeCount = $guidanceOutcomeEventRepository->countLegacyRecords($root, $outcomeHistory);
-        if ($legacyOutcomeCount > 0) {
-            $this->write(sprintf(
-                "⚠️  %d record(s) in %s use an older outcome shape (not \"guidance-outcome.*\") and are excluded from every statistic and decision below. Their recorded usage signal is not lost -- it is still stored -- but it currently cannot inform promotion/staleness decisions.\n",
-                $legacyOutcomeCount,
-                $outcomeHistory,
-            ));
-        }
+        $outcomeEvents = (new GuidanceOutcomeEventRepository())->load($root, $outcomeHistory);
         $result = (new GuidanceEvolutionEvaluator())->evaluate(
             $findingsById,
             $proposalsById,
@@ -333,6 +325,43 @@ final class Cli
      * Explicit only: no recall or writer does this on its own. Nothing is written unless the
      * compacted file gives back every event and the same guidance usage projection.
      *
+     * @param list<string> $tokens
+     */
+    private function migrateCommand(array $tokens): int
+    {
+        $parsed = $this->parseOptions($tokens);
+        $root = $this->pathResolver->resolve($this->stringOption($parsed['options'], 'root'));
+        $check = $this->boolOption($parsed['options'], 'check');
+        $format = $this->stringOption($parsed['options'], 'format') ?? 'text';
+        if (!in_array($format, ['text', 'json'], true)) {
+            throw new ValidationException($root, null, null, 'migrate supports --format text or json');
+        }
+        $migration = new OutcomeHistoryMigration();
+        $steps = $check ? $migration->plan($root) : $migration->apply($root);
+        if ($format === 'json') {
+            $this->write(json_encode([
+                'schema_version' => '1.0',
+                'type' => 'learning-migration',
+                'needed' => $steps !== [],
+                'applied' => !$check && $steps !== [],
+                'steps' => $steps,
+                'conflicts' => [],
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+        } else {
+            foreach ($steps as $step) {
+                $this->write(sprintf("%s: %s -> %s (%s)\n", $step['kind'], $step['path'], $step['to'] ?? '', $step['reason']));
+            }
+            $this->write(match (true) {
+                $steps === [] => "The learning records are current; nothing to migrate.\n",
+                $check => "Nothing was changed. Run the command without --check to migrate the records.\n",
+                default => "The records were migrated. Run history-rebuild if this root has history projections.\n",
+            });
+        }
+
+        return $check && $steps !== [] ? 1 : 0;
+    }
+
+    /**
      * @param list<string> $tokens
      */
     private function historyCompactCommand(array $tokens): int
@@ -725,14 +754,10 @@ final class Cli
         $activeGuidanceIds = array_map(static fn(ActiveGuidance $g) => $g->id, $activeGuidance);
         $rejectedProposalIds = array_map(static fn(RejectedGuidance $rg) => $rg->proposal->id, $rejectedGuidance);
         
-        $relevantOutcomes = [];
-        foreach ($allOutcomes as $outcome) {
-            $guidanceUsed = $outcome['guidance_used'] ?? [];
-            $appliedProposals = $outcome['applied_proposals'] ?? [];
-            if (array_intersect($guidanceUsed, $activeGuidanceIds) !== [] || array_intersect($appliedProposals, $rejectedProposalIds) !== []) {
-                $relevantOutcomes[] = $outcome;
-            }
-        }
+        $relevantOutcomes = array_values(array_filter(
+            $allOutcomes,
+            static fn (array $outcome): bool => in_array($outcome['guidance_id'], [...$activeGuidanceIds, ...$rejectedProposalIds], true),
+        ));
 
         $input = new ConsolidationInput($selection, $findings, $activeGuidance, $rejectedGuidance, $relevantOutcomes);
         $output = $this->stringOption($parsed['options'], 'output') ?? $root . '/consolidation-input.md';
@@ -1565,6 +1590,7 @@ final class Cli
             . "  history-rebuild      Explicitly write compact active-guidance and chronicle projections.\n"
             . "  history-status       Fail when compact history projections are missing, corrupt, or stale.\n"
             . "  history-compact      Store history/recall-selections.jsonl as one record per compilation, without losing an event (--dry-run previews).\n"
+            . "  migrate              Bring the records of an earlier version to the current format (--check only says what would change, and exits 1).\n"
             . "  backlog              List validated findings not yet consolidated; exits non-zero while any remain.\n"
             . "  proposal-queue       List candidate/approved proposals with deterministic review facts; read-only, never recommends.\n"
             . "  finding-queue        List backlog findings with deterministic review facts; read-only, never recommends.\n"

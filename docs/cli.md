@@ -31,6 +31,10 @@ vendor/bin/agent-learning history-status --root=infra/doc/agent-learning
 
 # Store the selection history as one record per Recall compilation (preview the saving first)
 vendor/bin/agent-learning history-compact --root=infra/doc/agent-learning --dry-run
+
+# After an update: does this root hold records of an earlier version? (--check changes nothing and exits 1 if so)
+vendor/bin/agent-learning migrate --root=infra/doc/agent-learning --check
+vendor/bin/agent-learning migrate --root=infra/doc/agent-learning
 ```
 
 `history-compact` keeps every selection event and its ID; see [Compact selection history](guidance-evaluation.md#compact-selection-history).
