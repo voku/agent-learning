@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-30
+
 ### Added
 
 - `agent-learning migrate` moves the `outcome.*` session summaries of earlier versions unchanged out of `history/outcomes.jsonl` into `history/outcome-summaries.jsonl`. `--check` only says what would change and exits 1 if anything would; `--format json` is for hosts, as is `OutcomeHistoryMigration`.
