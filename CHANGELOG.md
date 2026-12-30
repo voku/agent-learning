@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-30
+
 ### Added
 
 - `agent-learning overview` lists every Finding, Proposal and LearningNote of a root with its status and what it waits for: a check, handling, a decision, the application of an approved change, or new evidence. `agent-learning show <id>` prints one record in full with the records it is linked to, the review facts, the decisions the owner accepts for its status and its revision. A Proposal is shown with the wording it replaces and the whole constraint it asks for, a Finding with the records it replaces or contradicts. Both are read-only, take `--format json` and never recommend a decision. In a project that has recorded nothing yet, `overview` prints an empty list instead of an error. PHP hosts use `LearningInspector`.
