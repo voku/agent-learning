@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace voku\AgentLearning\Catalog;
 
+use voku\AgentLearning\ConstraintSpecification;
 use voku\AgentLearning\Proposal;
 
 final readonly class ProposalProjection
@@ -47,7 +48,49 @@ final readonly class ProposalProjection
         public ?string $appliedBy = null,
         public ?string $retiredAt = null,
         public ?string $retiredBy = null,
+        public ?string $rejectedAt = null,
+        public ?string $rejectedBy = null,
+        // Why the proposal was made. `reason` holds the reason of the decision once one is recorded.
+        public ?string $proposalReason = null,
+        // The wording the change replaces, when it replaces some.
+        public ?string $currentWording = null,
+        // The rule a constraint Proposal asks for. Approving the Proposal approves all of it.
+        public ?ConstraintSpecification $constraint = null,
     ) {
+    }
+
+    /** @return array<string, mixed> */
+    public function toArray(): array
+    {
+        return [
+            'id' => $this->id,
+            'status' => $this->status,
+            'created_at' => $this->createdAt,
+            'action' => $this->action,
+            'target_type' => $this->targetType,
+            'target' => $this->target,
+            'scope' => $this->scope,
+            'source_findings' => $this->sourceFindingIds,
+            'source_tasks' => $this->sourceTaskIds,
+            'current_wording' => $this->currentWording,
+            'proposed_change' => $this->proposedChange,
+            'constraint' => $this->constraint?->toArray(),
+            'reason' => $this->reason,
+            'proposal_reason' => $this->proposalReason,
+            'boundary' => $this->boundary,
+            'validation' => $this->validation,
+            'proposed_by' => $this->proposedBy,
+            'approved_by' => $this->approvedBy,
+            'approved_at' => $this->approvedAt,
+            'rejected_by' => $this->rejectedBy,
+            'rejected_at' => $this->rejectedAt,
+            'acknowledged_by' => $this->acknowledgedBy,
+            'acknowledged_at' => $this->acknowledgedAt,
+            'applied_by' => $this->appliedBy,
+            'applied_at' => $this->appliedAt,
+            'retired_by' => $this->retiredBy,
+            'retired_at' => $this->retiredAt,
+        ];
     }
 
     /** A recorded transition field, or null when the record carries none. */
@@ -110,6 +153,11 @@ final readonly class ProposalProjection
             self::recordedString($proposal, 'applied_by'),
             self::recordedString($proposal, 'retired_at'),
             self::recordedString($proposal, 'retired_by'),
+            self::recordedString($proposal, 'rejected_at'),
+            self::recordedString($proposal, 'rejected_by'),
+            self::recordedString($proposal, 'proposal_reason'),
+            $proposal->old,
+            $proposal->constraint,
         );
     }
 }

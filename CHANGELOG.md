@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-30
+
+### Added
+
+- `agent-learning overview` lists every Finding, Proposal and LearningNote of a root with its status and what it waits for: a check, handling, a decision, the application of an approved change, or new evidence. `agent-learning show <id>` prints one record in full with the records it is linked to, the review facts, the decisions the owner accepts for its status and its revision. A Proposal is shown with the wording it replaces and the whole constraint it asks for, a Finding with the records it replaces or contradicts. Both are read-only, take `--format json` and never recommend a decision. In a project that has recorded nothing yet, `overview` prints an empty list instead of an error. PHP hosts use `LearningInspector`.
+- `proposal-approve`, `proposal-reject`, `proposal-acknowledge` and `finding-transition` take `--revision` with the revision that `show` printed. They refuse a record that changed after a person read it, and an empty `--revision`.
+- `FindingProjection` holds the hypothesis, the author, the classification, the result of the check and why the status changed. `ProposalProjection` holds the current wording, the constraint, who rejected a Proposal, and why it was proposed after a decision replaced `reason`.
+
+### Fixed
+
+- `proposal-queue` no longer offers `proposal-approve` for a Proposal that changes nothing (`NO_DURABLE_LEARNING`, `REJECT`). The command always refused it.
+- Deciding about, applying or retiring a Proposal no longer overwrites a change that another program wrote to it at the same moment. The command now refuses and changes nothing. A Finding is read, changed and written under the same lock.
+- The transition commands find a record that lies in a directory below its status directory. The lists already showed it.
+- `proposal-queue` also names `proposal-retire` for an approved Proposal; it needs `--superseded-by`.
+- `proposal-queue` and `finding-queue` take `--task-id-pattern`.
+
 ## [0.28.0] - 2026-12-30
 
 ### Added

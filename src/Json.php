@@ -18,6 +18,16 @@ final class Json
             throw new ValidationException($path, null, null, 'file is not readable');
         }
 
+        return $this->decodeObject($json, $path);
+    }
+
+    /**
+     * @param string $path the file the text was read from, for the error
+     *
+     * @return array<string, mixed>
+     */
+    public function decodeObject(string $json, string $path): array
+    {
         try {
             $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {

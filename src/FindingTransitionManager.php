@@ -29,11 +29,9 @@ final class FindingTransitionManager
      */
     public function resolveFindingPath(string $findingId, string $root): string
     {
-        foreach ($this->lifecycle->directories() as $dir) {
-            $path = $root . '/findings/' . $dir . '/' . $findingId . '.json';
-            if (is_file($path)) {
-                return $path;
-            }
+        $path = RecordFile::findingPath($root, $findingId);
+        if ($path !== null) {
+            return $path;
         }
         throw new ValidationException('', null, $findingId, 'finding file not found: ' . $findingId);
     }
@@ -45,6 +43,7 @@ final class FindingTransitionManager
      * @param string        $findingId
      * @param FindingStatus $targetStatus
      * @param string        $actor
+     * @param string|null   $revision the revision that was shown; a record that changed since is refused
      * @throws ValidationException
      */
     public function transition(
@@ -55,19 +54,31 @@ final class FindingTransitionManager
         ?string $validatedConclusion = null,
         ?string $reason = null,
         ?string $taskIdPattern = null,
+        ?string $revision = null,
     ): void
     {
         if (trim($actor) === '') {
             throw new ValidationException('', null, $findingId, 'actor name must be explicit');
         }
 
-        $currentPath = $this->resolveFindingPath($findingId, $root);
-        $originalContent = file_get_contents($currentPath);
-        if ($originalContent === false) {
-            throw new ValidationException($currentPath, null, $findingId, 'cannot read finding file');
-        }
+        TransitionLock::run($root, function () use ($root, $findingId, $targetStatus, $actor, $validatedConclusion, $reason, $taskIdPattern, $revision): void {
+            $this->transitionLocked($root, $findingId, $targetStatus, $actor, $validatedConclusion, $reason, $taskIdPattern, $revision);
+        });
+    }
 
-        $finding = (new FindingParser())->parseFile($currentPath);
+    private function transitionLocked(
+        string $root,
+        string $findingId,
+        FindingStatus $targetStatus,
+        string $actor,
+        ?string $validatedConclusion,
+        ?string $reason,
+        ?string $taskIdPattern,
+        ?string $revision,
+    ): void {
+        $currentPath = $this->resolveFindingPath($findingId, $root);
+        $read = RecordFile::read($currentPath, $findingId)->assertShown($revision);
+        $finding = $read->finding();
         $currentStatus = $finding->status;
 
         if ($currentStatus === $targetStatus) {
@@ -139,7 +150,7 @@ final class FindingTransitionManager
             if (is_file($targetPath) && $targetPath !== $currentPath) {
                 rename($targetPath, $currentPath);
             }
-            file_put_contents($currentPath, $originalContent);
+            file_put_contents($currentPath, $read->content);
             throw new ValidationException($currentPath, null, $findingId, 'finding transition failed and was rolled back: ' . $e->getMessage());
         }
     }

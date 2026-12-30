@@ -20,6 +20,10 @@ final readonly class ProposalReviewQueue
 {
     private const int REASON_EXCERPT_CHARS = 220;
 
+    public function __construct(private ?string $taskIdPattern = null)
+    {
+    }
+
     /**
      * @param list<string> $probeFiles files to measure the proposed wording against, relative to the project root or absolute
      *
@@ -28,7 +32,7 @@ final readonly class ProposalReviewQueue
     public function build(string $learningRoot, string $projectRoot, array $probeFiles = [], ?DateTimeImmutable $now = null): array
     {
         $now ??= new DateTimeImmutable();
-        $all = (new LearningCatalog($learningRoot))->proposals();
+        $all = (new LearningCatalog($learningRoot, taskIdPattern: $this->taskIdPattern))->proposals();
 
         $probeTexts = [];
         foreach ($probeFiles as $probeFile) {
@@ -169,16 +173,10 @@ final readonly class ProposalReviewQueue
     /** @return list<string> */
     private function allowedTransitions(ProposalProjection $proposal): array
     {
-        if ($proposal->status === ProposalStatus::APPROVED->value) {
-            return ['proposal-mark-applied'];
-        }
-
-        $transitions = ['proposal-approve', 'proposal-reject'];
-        if ($proposal->action === Action::NO_DURABLE_LEARNING->value) {
-            $transitions[] = 'proposal-acknowledge';
-        }
-
-        return $transitions;
+        return array_map(
+            static fn (RecordAction $action): string => $action->command,
+            RecordAction::forProposal(ProposalStatus::from($proposal->status), Action::from($proposal->action)),
+        );
     }
 
     private function normalise(string $text): string
