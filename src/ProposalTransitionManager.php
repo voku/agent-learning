@@ -22,13 +22,6 @@ final class ProposalTransitionManager
     /** Validation report field `apply` requires as a non-empty object for a constraint Proposal. */
     public const string CONSTRAINT_VALIDATION_RESULT_FIELD = 'validation_result';
 
-    private readonly ProposalLifecycle $lifecycle;
-
-    public function __construct()
-    {
-        $this->lifecycle = new ProposalLifecycle();
-    }
-
     /**
      * Resolve the absolute path of a proposal file.
      *
@@ -39,11 +32,9 @@ final class ProposalTransitionManager
      */
     public function resolveProposalPath(string $proposalId, string $root): string
     {
-        foreach ($this->lifecycle->directories() as $dir) {
-            $path = $root . '/proposals/' . $dir . '/' . $proposalId . '.json';
-            if (is_file($path)) {
-                return $path;
-            }
+        $path = RecordFile::proposalPath($root, $proposalId);
+        if ($path !== null) {
+            return $path;
         }
         throw new ValidationException('', null, $proposalId, 'proposal file not found: ' . $proposalId);
     }
@@ -64,9 +55,8 @@ final class ProposalTransitionManager
         }
 
         $proposalPath = $this->resolveProposalPath($proposalId, $root);
-        RecordRevision::assertShown($proposalPath, $proposalId, $revision);
-        $read = RecordRevision::ofFile($proposalPath, $proposalId);
-        $proposal = (new ProposalParser())->parseFile($proposalPath);
+        $read = RecordFile::read($proposalPath, $proposalId)->assertShown($revision);
+        $proposal = $read->proposal();
 
         if ($proposal->status !== ProposalStatus::CANDIDATE) {
             throw new ValidationException($proposalPath, null, $proposalId, 'proposal is not a candidate');
@@ -122,7 +112,7 @@ final class ProposalTransitionManager
             'approved_at' => $nowStr,
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
 
-        $this->persistTransition($root, $proposalId, $proposalPath, $targetPath, $updatedContent, $decisionsPath, $decisionLine, 'approval', $read);
+        $this->persistTransition($root, $read, $targetPath, $updatedContent, $decisionsPath, $decisionLine, 'approval');
     }
 
     /**
@@ -145,9 +135,8 @@ final class ProposalTransitionManager
         }
 
         $proposalPath = $this->resolveProposalPath($proposalId, $root);
-        RecordRevision::assertShown($proposalPath, $proposalId, $revision);
-        $read = RecordRevision::ofFile($proposalPath, $proposalId);
-        $proposal = (new ProposalParser())->parseFile($proposalPath);
+        $read = RecordFile::read($proposalPath, $proposalId)->assertShown($revision);
+        $proposal = $read->proposal();
 
         if ($proposal->status !== ProposalStatus::CANDIDATE) {
             throw new ValidationException($proposalPath, null, $proposalId, 'proposal is not a candidate');
@@ -178,7 +167,7 @@ final class ProposalTransitionManager
             'reason' => $reason,
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
 
-        $this->persistTransition($root, $proposalId, $proposalPath, $targetPath, $updatedContent, $rejectedPath, $rejectionLine, 'rejection', $read);
+        $this->persistTransition($root, $read, $targetPath, $updatedContent, $rejectedPath, $rejectionLine, 'rejection');
         $this->consolidateSourceFindings($root, $proposal, $actor, 'rejection');
     }
 
@@ -207,9 +196,8 @@ final class ProposalTransitionManager
         }
 
         $proposalPath = $this->resolveProposalPath($proposalId, $root);
-        RecordRevision::assertShown($proposalPath, $proposalId, $revision);
-        $read = RecordRevision::ofFile($proposalPath, $proposalId);
-        $proposal = (new ProposalParser())->parseFile($proposalPath);
+        $read = RecordFile::read($proposalPath, $proposalId)->assertShown($revision);
+        $proposal = $read->proposal();
 
         if ($proposal->status !== ProposalStatus::CANDIDATE) {
             throw new ValidationException($proposalPath, null, $proposalId, 'proposal is not a candidate');
@@ -245,7 +233,7 @@ final class ProposalTransitionManager
             'reason' => $reason,
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
 
-        $this->persistTransition($root, $proposalId, $proposalPath, $targetPath, $updatedContent, $acknowledgedPath, $acknowledgementLine, 'acknowledgement', $read);
+        $this->persistTransition($root, $read, $targetPath, $updatedContent, $acknowledgedPath, $acknowledgementLine, 'acknowledgement');
         $this->consolidateSourceFindings($root, $proposal, $actor, 'acknowledgement');
     }
 
@@ -309,14 +297,15 @@ final class ProposalTransitionManager
         }
 
         $proposalPath = $this->resolveProposalPath($proposalId, $root);
-        $proposal = (new ProposalParser())->parseFile($proposalPath);
+        $read = RecordFile::read($proposalPath, $proposalId);
+        $proposal = $read->proposal();
 
         if ($proposal->status === ProposalStatus::RETIRED) {
             // Retry/repair route: a constraint proposal retired before retirement deactivated
             // its manifest (or by an interrupted run) may still be selected as active guidance.
             // The retirement is already recorded; only the stale manifest is removed.
             $manifests = [];
-            $this->withRootLock($root, function () use ($root, $proposal, $proposalPath, $activeConstraintsDirectory, &$manifests): void {
+            TransitionLock::run($root, function () use ($root, $proposal, $proposalPath, $activeConstraintsDirectory, &$manifests): void {
                 $manifests = $this->activeManifestsOwnedBy($root, $proposal->id, $activeConstraintsDirectory);
                 if ($manifests === []) {
                     throw new ValidationException($proposalPath, null, $proposal->id, 'proposal is already retired and no active constraint manifest names it');
@@ -375,11 +364,12 @@ final class ProposalTransitionManager
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
 
         $deactivated = [];
-        $this->withRootLock($root, function () use (
+        TransitionLock::run($root, function () use (
             $root,
             $proposal,
             $proposalId,
             $proposalPath,
+            $read,
             $targetPath,
             $updatedContent,
             $retiredPath,
@@ -387,6 +377,7 @@ final class ProposalTransitionManager
             $activeConstraintsDirectory,
             &$deactivated,
         ): void {
+            $read->assertUnchanged();
             // Only manifests that name this proposal as their source are deactivated, so retiring
             // an older proposal never removes a newer active constraint sharing the rule identity.
             $deactivated = $proposal->targetType === GuidanceType::CONSTRAINT->value
@@ -946,7 +937,7 @@ final class ProposalTransitionManager
      */
     private function persistReanchor(string $root, array $writes, ?Closure $historyLines, array $retirements): void
     {
-        $this->withRootLock($root, function () use ($root, $writes, $historyLines, $retirements): void {
+        TransitionLock::run($root, function () use ($root, $writes, $historyLines, $retirements): void {
             $this->persistReanchorLocked($root, $writes, $historyLines, $retirements);
         });
     }
@@ -1169,8 +1160,8 @@ final class ProposalTransitionManager
         }
 
         $proposalPath = $this->resolveProposalPath($proposalId, $root);
-        $read = RecordRevision::ofFile($proposalPath, $proposalId);
-        $proposal = (new ProposalParser())->parseFile($proposalPath);
+        $read = RecordFile::read($proposalPath, $proposalId);
+        $proposal = $read->proposal();
 
         if ($proposal->status !== ProposalStatus::APPROVED) {
             throw new ValidationException($proposalPath, null, $proposalId, 'proposal is not approved');
@@ -1232,7 +1223,7 @@ final class ProposalTransitionManager
             'validation' => $validationData,
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
 
-        $this->persistTransition($root, $proposalId, $proposalPath, $targetPath, $updatedContent, $decisionsPath, $decisionLine, 'apply', $read);
+        $this->persistTransition($root, $read, $targetPath, $updatedContent, $decisionsPath, $decisionLine, 'apply');
         $this->consolidateSourceFindings($root, $proposal, $actor, 'apply');
     }
 
@@ -1285,51 +1276,6 @@ final class ProposalTransitionManager
     }
 
     /**
-     * Runs one transition's history-id allocation and its writes under a single
-     * root-scoped exclusive lock.
-     *
-     * Every transition allocates its next id by scanning the log it is about to
-     * append to, so allocation and persistence have to be one critical section:
-     * two runs that both read the log before either appends agree on the same
-     * sequence number and write duplicate audit ids. The lock is per learning
-     * root because that, not the individual log file, is the unit transitions
-     * validate as a whole.
-     *
-     * The lock file lives beside the logs it guards, so a project that already
-     * ignores `history/` ignores it too.
-     *
-     * @param Closure(): void $operation
-     * @throws ValidationException when the lock cannot be taken
-     */
-    private function withRootLock(string $root, Closure $operation): void
-    {
-        $lockDirectory = $root . '/history';
-        if (!is_dir($lockDirectory) && !mkdir($lockDirectory, 0777, true) && !is_dir($lockDirectory)) {
-            throw new ValidationException($lockDirectory, null, null, 'failed to create the transition lock directory');
-        }
-
-        $lockPath = $lockDirectory . '/.transition.lock';
-        $handle = fopen($lockPath, 'c');
-        if ($handle === false) {
-            throw new ValidationException($lockPath, null, null, 'cannot open the transition lock');
-        }
-
-        try {
-            if (!flock($handle, LOCK_EX)) {
-                throw new ValidationException($lockPath, null, null, 'cannot acquire the transition lock');
-            }
-
-            try {
-                $operation();
-            } finally {
-                flock($handle, LOCK_UN);
-            }
-        } finally {
-            fclose($handle);
-        }
-    }
-
-    /**
      * Writes one transition's proposal and history under the root lock.
      *
      * `$historyLine` is a closure rather than a finished string on purpose: it
@@ -1339,42 +1285,21 @@ final class ProposalTransitionManager
      * to close.
      *
      * @param (Closure(): string)|null $historyLine
-     * @param string $read the revision the new content was built from, read before the lock
+     * @param RecordFile $read the record the new content was built from, read before the lock
      * @throws ValidationException when the write fails or leaves the root invalid
      */
     private function persistTransition(
         string $root,
-        string $proposalId,
-        string $proposalPath,
+        RecordFile $read,
         string $targetPath,
         string $updatedContent,
         ?string $historyPath,
         ?Closure $historyLine,
         string $transition,
-        string $read,
     ): void {
-        $this->withRootLock($root, function () use (
-            $root,
-            $proposalId,
-            $proposalPath,
-            $targetPath,
-            $updatedContent,
-            $historyPath,
-            $historyLine,
-            $transition,
-            $read,
-        ): void {
-            RecordRevision::assertShown($proposalPath, $proposalId, $read);
-            $this->persistTransitionLocked(
-                $root,
-                $proposalId,
-                $proposalPath,
-                $targetPath,
-                $updatedContent,
-                $historyPath,
-                $historyLine,
-                $transition,
-            );
+        TransitionLock::run($root, function () use ($root, $read, $targetPath, $updatedContent, $historyPath, $historyLine, $transition): void {
+            $read->assertUnchanged();
+            $this->persistTransitionLocked($root, $read->recordId, $read->path, $targetPath, $updatedContent, $historyPath, $historyLine, $transition);
         });
     }
 

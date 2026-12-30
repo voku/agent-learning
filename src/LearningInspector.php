@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace voku\AgentLearning;
 
+use DateTimeImmutable;
 use voku\AgentLearning\Catalog\FindingProjection;
 use voku\AgentLearning\Catalog\GuidanceProjection;
 use voku\AgentLearning\Catalog\ProposalProjection;
@@ -39,15 +40,18 @@ final readonly class LearningInspector
 
     private LearningCatalog $catalog;
 
+    private LearningNoteService $noteService;
+
     /** @var array<string, LearningNote> */
     private array $notes;
 
     public function __construct(
         private string $root,
         private string $projectRoot,
-        ?string $taskIdPattern = null,
-        private LearningNoteService $noteService = new LearningNoteService(),
+        private ?string $taskIdPattern = null,
+        LearningNoteService $noteService = new LearningNoteService(),
     ) {
+        $this->noteService = $taskIdPattern === null ? $noteService : $noteService->withTaskIdPattern($taskIdPattern);
         $this->catalog = (new LearningCatalog($root, taskIdPattern: $taskIdPattern))->snapshot();
         $notes = [];
         foreach ((new LearningNoteRepository())->loadAll($root) as $note) {
@@ -82,7 +86,7 @@ final readonly class LearningInspector
             ++$noteCounts[$note->status->value];
             $rows[] = $this->noteRow($note, $taskByFinding);
         }
-        usort($rows, static fn (array $left, array $right): int => [$right['created_at'], $right['id']] <=> [$left['created_at'], $left['id']]);
+        usort($rows, static fn (array $left, array $right): int => [new DateTimeImmutable($right['created_at']), $right['id']] <=> [new DateTimeImmutable($left['created_at']), $left['id']]);
 
         return [
             'schema_version' => self::SCHEMA_VERSION,
@@ -123,10 +127,14 @@ final readonly class LearningInspector
     /**
      * @return array{schema_version: string, kind: string, id: string, status: string, waiting_for: ?string, revision: string, record: array<string, mixed>, related: list<RelatedRow>, signals: list<string>, actions: list<ActionRow>}
      */
-    private function showFinding(FindingProjection $finding): array
+    private function showFinding(FindingProjection $listed): array
     {
+        // The catalog lists the record; what is shown and its revision come from one read of its file.
+        $file = RecordFile::read((new FindingTransitionManager())->resolveFindingPath($listed->id, $this->root), $listed->id);
+        $recorded = $file->finding();
+        $finding = FindingProjection::fromFinding($recorded, $listed->proposalIds);
         $signals = [];
-        foreach ((new FindingReviewQueue())->build($this->root, $this->projectRoot) as $row) {
+        foreach ((new FindingReviewQueue(taskIdPattern: $this->taskIdPattern))->build($this->root, $this->projectRoot) as $row) {
             if ($row->id === $finding->id) {
                 $signals = $row->signals;
             }
@@ -134,6 +142,13 @@ final readonly class LearningInspector
         $related = [];
         foreach ($finding->proposalIds as $proposalId) {
             $related[] = $this->related('proposal', $proposalId);
+        }
+        foreach (['supersedes_findings' => 'supersedes', 'conflicts_with' => 'conflicts_with', 'contradicts_proposal_id' => 'contradicts'] as $field => $relation) {
+            foreach ((array) ($recorded->raw[$field] ?? []) as $id) {
+                if (is_string($id)) {
+                    $related[] = $this->related($relation, $id);
+                }
+            }
         }
         foreach ($this->notes as $note) {
             if (in_array($finding->id, $note->sourceFindings, true)) {
@@ -148,21 +163,23 @@ final readonly class LearningInspector
             'id' => $finding->id,
             'status' => $finding->status,
             'waiting_for' => $this->findingRow($finding, $isOpen)['waiting_for'],
-            'revision' => RecordRevision::ofFile((new FindingTransitionManager())->resolveFindingPath($finding->id, $this->root), $finding->id),
+            'revision' => $file->revision,
             'record' => $finding->toArray(),
             'related' => $related,
             'signals' => $signals,
-            'actions' => self::actions(RecordAction::forFinding(FindingStatus::from($finding->status), $finding->validatedConclusion !== null)),
+            'actions' => self::actions(RecordAction::forFinding(FindingStatus::from($finding->status), trim($finding->validatedConclusion ?? '') !== '')),
         ];
     }
 
     /**
      * @return array{schema_version: string, kind: string, id: string, status: string, waiting_for: ?string, revision: string, record: array<string, mixed>, related: list<RelatedRow>, signals: list<string>, actions: list<ActionRow>}
      */
-    private function showProposal(ProposalProjection $proposal): array
+    private function showProposal(ProposalProjection $listed): array
     {
+        $file = RecordFile::read((new ProposalTransitionManager())->resolveProposalPath($listed->id, $this->root), $listed->id);
+        $proposal = ProposalProjection::fromProposal($file->proposal(), $listed->sourceTaskIds);
         $signals = [];
-        foreach ((new ProposalReviewQueue())->build($this->root, $this->projectRoot) as $row) {
+        foreach ((new ProposalReviewQueue($this->taskIdPattern))->build($this->root, $this->projectRoot) as $row) {
             if ($row->id !== $proposal->id) {
                 continue;
             }
@@ -194,7 +211,7 @@ final readonly class LearningInspector
             'id' => $proposal->id,
             'status' => $proposal->status,
             'waiting_for' => $this->proposalRow($proposal)['waiting_for'],
-            'revision' => RecordRevision::ofFile((new ProposalTransitionManager())->resolveProposalPath($proposal->id, $this->root), $proposal->id),
+            'revision' => $file->revision,
             'record' => [
                 ...$proposal->toArray(),
                 'usage' => $guidance === null ? null : self::usage($guidance),

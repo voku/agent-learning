@@ -39,6 +39,8 @@ final readonly class FindingProjection
         public ?string $statusReason = null,
         public ?string $statusChangedBy = null,
         public ?string $statusChangedAt = null,
+        /** What the check of the evidence said: unverified, validated or invalidated. */
+        public string $validationStatus = '',
     ) {
     }
 
@@ -69,6 +71,7 @@ final readonly class FindingProjection
             self::recordedString($finding, 'status_reason'),
             self::recordedString($finding, 'status_changed_by'),
             self::recordedString($finding, 'status_changed_at'),
+            $finding->validationStatus,
         );
     }
 
@@ -95,6 +98,7 @@ final readonly class FindingProjection
             'validated_conclusion' => $this->validatedConclusion,
             'validated_at' => $this->validatedAt,
             'validated_by' => $this->validatedBy,
+            'validation_status' => $this->validationStatus,
             'classification' => $this->classification,
             'status_reason' => $this->statusReason,
             'status_changed_by' => $this->statusChangedBy,

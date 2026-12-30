@@ -18,8 +18,10 @@ final readonly class FindingReviewQueue
 {
     private const int EXCERPT_CHARS = 220;
 
-    public function __construct(private FindingLifecycle $lifecycle = new FindingLifecycle())
-    {
+    public function __construct(
+        private FindingLifecycle $lifecycle = new FindingLifecycle(),
+        private ?string $taskIdPattern = null,
+    ) {
     }
 
     /**
@@ -30,7 +32,7 @@ final readonly class FindingReviewQueue
     public function build(string $learningRoot, string $projectRoot, array $probeFiles = [], ?DateTimeImmutable $now = null): array
     {
         $now ??= new DateTimeImmutable();
-        $catalog = new LearningCatalog($learningRoot);
+        $catalog = new LearningCatalog($learningRoot, taskIdPattern: $this->taskIdPattern);
         $attention = array_flip($catalog->overview()->findingAttentionIds);
 
         $statusByProposal = [];

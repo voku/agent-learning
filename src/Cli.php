@@ -473,9 +473,9 @@ final class Cli
     {
         $parsed = $this->parseOptions($tokens);
         $root = $this->stringOption($parsed['options'], 'root');
-        $overview = $root !== null && (new LearningRootResolver())->isUnusedProjectRoot($root)
-            ? (new LearningInspector($root, dirname($root, 2)))->overview()
-            : $this->inspector($parsed['options'], 'overview')->overview();
+        // Without a record there is nothing to look up in the project, so its directory does not matter here.
+        $unused = (new LearningRootResolver())->unusedLearningRoot($root);
+        $overview = ($unused === null ? $this->inspector($parsed['options'], 'overview') : new LearningInspector($unused, $unused))->overview();
         if ($this->stringOption($parsed['options'], 'format') === 'json') {
             $this->writeJson($overview);
 
@@ -486,9 +486,7 @@ final class Cli
             $this->write(ucfirst($kind) . ': ' . implode(', ', array_map(static fn (string $status, int $count): string => $count . ' ' . $status, array_keys($counts), $counts)) . "\n");
         }
         foreach ($overview['records'] as $record) {
-            if ($record['waiting_for'] !== null) {
-                $this->write(sprintf("\n%s [%s, waits for %s]\n  %s\n", $record['id'], $record['status'], $record['waiting_for'], $record['title']));
-            }
+            $this->write(sprintf("\n%s [%s%s]\n  %s\n", $record['id'], $record['status'], $record['waiting_for'] === null ? '' : ', waits for ' . $record['waiting_for'], $record['title']));
         }
 
         return 0;
@@ -573,7 +571,7 @@ final class Cli
             projectRoot: $this->stringOption($parsed['options'], 'project-root'),
         ))->projectRoot;
 
-        $rows = (new ProposalReviewQueue())->build($root, $projectRoot, $this->stringOptions($parsed['options'], 'probe'));
+        $rows = (new ProposalReviewQueue($this->stringOption($parsed['options'], 'task-id-pattern')))->build($root, $projectRoot, $this->stringOptions($parsed['options'], 'probe'));
 
         if ($format === 'json') {
             $this->write(json_encode(array_map(static fn (ProposalReviewRow $row): array => [
@@ -641,7 +639,7 @@ final class Cli
             projectRoot: $this->stringOption($parsed['options'], 'project-root'),
         ))->projectRoot;
 
-        $rows = (new FindingReviewQueue())->build($root, $projectRoot, $this->stringOptions($parsed['options'], 'probe'));
+        $rows = (new FindingReviewQueue(taskIdPattern: $this->stringOption($parsed['options'], 'task-id-pattern')))->build($root, $projectRoot, $this->stringOptions($parsed['options'], 'probe'));
 
         if ($format === 'json') {
             $this->write(json_encode(array_map(static fn (FindingReviewRow $row): array => [
@@ -1388,7 +1386,7 @@ final class Cli
             $this->stringOption($parsed['options'], 'conclusion'),
             $reason,
             $taskIdPattern,
-            $this->stringOption($parsed['options'], 'revision'),
+            $this->revisionOption($parsed['options'], $root),
         );
 
         $path = $manager->resolveFindingPath($findingId, $root);
@@ -1444,7 +1442,7 @@ final class Cli
             throw new ValidationException($root, null, null, 'proposal-approve requires --by actor option');
         }
 
-        (new ProposalTransitionManager())->approve($root, $proposalId, $actor, $this->stringOption($parsed['options'], 'revision'));
+        (new ProposalTransitionManager())->approve($root, $proposalId, $actor, $this->revisionOption($parsed['options'], $root));
         $this->write(sprintf("Approved proposal: %s\n", $proposalId));
 
         return 0;
@@ -1471,7 +1469,7 @@ final class Cli
             throw new ValidationException($root, null, null, 'proposal-reject requires --reason option');
         }
 
-        (new ProposalTransitionManager())->reject($root, $proposalId, $actor, $reason, $this->stringOption($parsed['options'], 'revision'));
+        (new ProposalTransitionManager())->reject($root, $proposalId, $actor, $reason, $this->revisionOption($parsed['options'], $root));
         $this->write(sprintf("Rejected proposal: %s\n", $proposalId));
 
         return 0;
@@ -1498,7 +1496,7 @@ final class Cli
             throw new ValidationException($root, null, null, 'proposal-acknowledge requires --reason option');
         }
 
-        (new ProposalTransitionManager())->acknowledge($root, $proposalId, $actor, $reason, $this->stringOption($parsed['options'], 'revision'));
+        (new ProposalTransitionManager())->acknowledge($root, $proposalId, $actor, $reason, $this->revisionOption($parsed['options'], $root));
         $this->write(sprintf("Acknowledged proposal: %s\n", $proposalId));
 
         return 0;
@@ -1847,6 +1845,22 @@ final class Cli
         }
 
         return ['options' => $options, 'arguments' => $arguments];
+    }
+
+    /**
+     * The revision a decision is bound to. An empty one, for example from an unset shell variable, must not turn the
+     * check off.
+     *
+     * @param array<string, bool|string|list<string>> $options
+     */
+    private function revisionOption(array $options, string $root): ?string
+    {
+        $revision = $this->stringOption($options, 'revision');
+        if ($revision === null && array_key_exists('revision', $options)) {
+            throw new ValidationException($root, null, null, '--revision requires the revision that show printed');
+        }
+
+        return $revision;
     }
 
     /**

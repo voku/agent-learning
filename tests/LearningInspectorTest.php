@@ -10,6 +10,7 @@ use voku\AgentLearning\Action;
 use voku\AgentLearning\FindingStatus;
 use voku\AgentLearning\FindingTransitionManager;
 use voku\AgentLearning\LearningInspector;
+use voku\AgentLearning\LearningRootResolver;
 use voku\AgentLearning\ProposalStatus;
 use voku\AgentLearning\ProposalTransitionManager;
 use voku\AgentLearning\RecordAction;
@@ -236,16 +237,26 @@ final class LearningInspectorTest extends TestCase
         self::assertFileExists($this->root . '/' . $result . '.json');
     }
 
-    public function testAChangeMadeWhileTheDecisionWaitsForItsTurnIsNotOverwritten(): void
+    /** @return iterable<string, array{0: list<string>, 1: string}> */
+    public static function waitingDecisions(): iterable
+    {
+        yield 'approve' => [['proposal-approve', self::PROPOSAL], 'proposals/candidate/' . self::PROPOSAL];
+        yield 'reject a report' => [['finding-transition', self::REPORT, 'rejected'], 'findings/candidate/' . self::REPORT];
+    }
+
+    /** @param list<string> $command */
+    #[DataProvider('waitingDecisions')]
+    public function testAChangeMadeWhileTheDecisionWaitsForItsTurnIsNotOverwritten(array $command, string $file): void
     {
         if (!is_dir('/proc/self/fd')) {
             self::markTestSkipped('Needs /proc to see that the other process waits for the lock.');
         }
+        $revision = $this->show($command[1])['revision'];
         $lock = fopen($this->root . '/history/.transition.lock', 'c');
         self::assertIsResource($lock);
         self::assertTrue(flock($lock, LOCK_EX));
         $process = proc_open(
-            [PHP_BINARY, dirname(__DIR__) . '/bin/agent-learning', 'proposal-approve', self::PROPOSAL, '--by', 'Ada', '--root', $this->root],
+            [PHP_BINARY, dirname(__DIR__) . '/bin/agent-learning', ...$command, '--by', 'Ada', '--revision', $revision, '--root', $this->root],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
@@ -261,8 +272,7 @@ final class LearningInspectorTest extends TestCase
             ));
         }
         self::assertSame(2, $handles);
-        $file = 'proposals/candidate/' . self::PROPOSAL;
-        $changed = [...$this->read($file), 'boundary' => 'Written by another program.'];
+        $changed = [...$this->read($file), 'proposed_by' => 'another program', 'created_by' => 'another program'];
         $this->write($file, $changed);
         flock($lock, LOCK_UN);
         $error = (string) stream_get_contents($pipes[2]);
@@ -305,7 +315,134 @@ final class LearningInspectorTest extends TestCase
 
         file_put_contents($learning . '/something.txt', '');
         self::assertSame(1, $this->cli('overview', '--root', $learning)[0], 'a directory with other files is no learning root');
+        self::assertSame(1, $this->cli('overview', '--root', $this->root . '/fresh')[0]);
         self::assertSame(1, $this->cli('overview', '--root', $this->root . '/fresh/typo')[0]);
+    }
+
+    public function testAFreshProjectIsFoundFromItsDirectoryToo(): void
+    {
+        $project = $this->root . '/fresh';
+        mkdir($project . '/.agent-loop', 0777, true);
+        mkdir($project . '/src/deep', 0777, true);
+        $json = $this->cli('overview', '--root', $project . '/.agent-loop/learning', '--format', 'json')[1];
+        $resolver = new LearningRootResolver();
+
+        self::assertSame([0, $json, ''], $this->cli('overview', '--root', $project, '--format', 'json'));
+        self::assertSame(realpath($project) . '/.agent-loop/learning', $resolver->unusedLearningRoot(startDirectory: $project . '/src/deep'));
+
+        file_put_contents($project . '/.agent-loop/init.json', '{"paths":{"learning_root":"docs/learning"}}');
+        self::assertSame($project . '/docs/learning', $resolver->unusedLearningRoot($project));
+        mkdir($project . '/docs/learning/findings', 0777, true);
+        self::assertNull($resolver->unusedLearningRoot($project));
+        self::assertNull($resolver->unusedLearningRoot(startDirectory: $project . '/src/deep'));
+    }
+
+    public function testTheTextListNamesRecordsThatWaitForNothingToo(): void
+    {
+        $text = $this->cli('overview')[1];
+
+        foreach ([self::NOTE . ' [active]', self::NOTHING . ' [candidate, waits for decision]', self::REPORT . ' [candidate, waits for check]', self::PROPOSAL . ' [candidate, waits for decision]', self::FINDING . ' [validated]'] as $line) {
+            self::assertStringContainsString("\n" . $line . "\n", $text);
+        }
+    }
+
+    public function testNewestFirstComparesMomentsAndNotTheirWriting(): void
+    {
+        $file = 'findings/candidate/' . self::REPORT;
+        // 23:30 in New York is later than 02:00 UTC of the next day.
+        $this->write($file, [...$this->read($file), 'created_at' => '2026-06-07T23:30:00-04:00']);
+        $file = 'findings/validated/' . self::FINDING;
+        $this->write($file, [...$this->read($file), 'created_at' => '2026-06-08T02:00:00+00:00']);
+
+        self::assertSame([self::REPORT, self::FINDING], array_slice(array_column($this->inspector()->overview()['records'], 'id'), -2));
+    }
+
+    public function testAProposalIsShownWithTheWordingItReplaces(): void
+    {
+        $record = $this->show(self::PROPOSAL)['record'];
+
+        self::assertSame('Call a consuming-project-only script directly.', $record['current_wording']);
+        self::assertStringStartsWith('Call the packaged Composer bin entrypoint', self::text($record['proposed_change']));
+        self::assertNull($record['constraint']);
+    }
+
+    public function testAConstraintIsShownInFull(): void
+    {
+        $constraint = [
+            'rule_id' => 'app.no_direct_query', 'engine' => 'phpstan', 'rule_class_name' => 'App\\NoDirectQueryRule',
+            'target_rule_path' => 'tools/PHPStan/NoDirectQueryRule.php', 'registration_files' => ['phpstan.neon'], 'scope' => ['src/'],
+            'violation' => 'A query outside a repository.', 'allowed_boundaries' => ['src/Repository/'], 'detectability' => 'syntax_local',
+            'false_positive_risk' => 'low', 'validation_commands' => ['composer phpstan'], 'example_rule_paths' => [],
+        ];
+        $file = 'proposals/candidate/' . self::PROPOSAL;
+        $this->write($file, [...$this->read($file), 'action' => 'ADD', 'target_type' => 'constraint', 'target' => null, 'old' => null, 'critical_incident' => true, 'constraint' => $constraint]);
+
+        self::assertSame($constraint, $this->show(self::PROPOSAL)['record']['constraint']);
+    }
+
+    public function testAFindingNamesTheRecordsItReplacesAndContradicts(): void
+    {
+        $file = 'findings/candidate/' . self::REPORT;
+        $this->write($file, [...$this->read($file), 'supersedes_findings' => [self::FINDING], 'conflicts_with' => [self::FINDING], 'contradicts_proposal_id' => self::PROPOSAL]);
+
+        $finding = $this->show(self::REPORT);
+        self::assertSame(
+            [['supersedes', self::FINDING], ['conflicts_with', self::FINDING], ['contradicts', self::PROPOSAL]],
+            array_map(static fn (array $related): array => [$related['relation'], $related['id']], $finding['related']),
+        );
+        self::assertSame('unverified', $finding['record']['validation_status']);
+    }
+
+    public function testABlankConclusionStillHasToBeWritten(): void
+    {
+        $file = 'findings/candidate/' . self::REPORT;
+        $this->write($file, [...$this->read($file), 'validated_conclusion' => '  ']);
+
+        self::assertSame(['actor', 'conclusion'], $this->show(self::REPORT)['actions'][0]['requires']);
+    }
+
+    public function testARecordBelowItsStatusDirectoryIsShownAndDecided(): void
+    {
+        mkdir($this->root . '/proposals/candidate/2026');
+        $nested = $this->root . '/proposals/candidate/2026/cli.json';
+        rename($this->root . '/proposals/candidate/' . self::PROPOSAL . '.json', $nested);
+
+        $revision = $this->show(self::PROPOSAL)['revision'];
+        self::assertSame(hash_file('sha256', $nested), $revision);
+        self::assertSame(0, $this->cli('proposal-approve', self::PROPOSAL, '--by', 'Ada', '--revision', $revision)[0]);
+        self::assertFileDoesNotExist($nested);
+        self::assertFileExists($this->root . '/proposals/approved/' . self::PROPOSAL . '.json');
+    }
+
+    public function testAnotherTaskIdPatternIsUsedForEveryRecord(): void
+    {
+        $file = 'findings/validated/' . self::FINDING;
+        $this->write($file, [...$this->read($file), 'task_id' => 'ticket #7']);
+        $inspector = new LearningInspector($this->root, $this->root, '/^(ticket #|PROJECT-)\d+$/');
+
+        foreach ([self::FINDING, self::PROPOSAL, self::NOTE] as $id) {
+            self::assertSame($id, $inspector->show($id)['id'] ?? null);
+        }
+    }
+
+    public function testAnApprovedProposalCanMakeRoomForAConstraint(): void
+    {
+        $actions = array_map(static fn (RecordAction $action): array => $action->toArray(), RecordAction::forProposal(ProposalStatus::APPROVED, Action::ADD));
+
+        self::assertSame(['proposal-mark-applied', 'proposal-retire'], array_column($actions, 'command'));
+        self::assertSame(['actor', 'reason', 'superseded_by'], $actions[1]['requires']);
+    }
+
+    /** @param list<string> $command */
+    #[DataProvider('decisions')]
+    public function testAnEmptyRevisionDoesNotTurnTheCheckOff(array $command, string $result): void
+    {
+        foreach ([['--revision'], ['--revision='], ['--revision', '']] as $empty) {
+            [$exit, , $error] = $this->cli(...$command, ...$empty);
+            self::assertSame(1, $exit);
+            self::assertStringContainsString('--revision requires the revision', $error);
+        }
+        self::assertFileDoesNotExist($this->root . '/' . $result . '.json');
     }
 
     private function inspector(): LearningInspector

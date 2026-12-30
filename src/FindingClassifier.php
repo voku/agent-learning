@@ -13,9 +13,6 @@ final readonly class FindingClassifier
 {
     public function __construct(
         private FindingParser $parser = new FindingParser(),
-        private FindingLifecycle $lifecycle = new FindingLifecycle(),
-        private ProposalParser $proposalParser = new ProposalParser(),
-        private ProposalLifecycle $proposalLifecycle = new ProposalLifecycle(),
     ) {
     }
 
@@ -36,11 +33,9 @@ final readonly class FindingClassifier
         ?LearningClassification $expected = null,
         ?string $taskIdPattern = null,
     ): Finding {
-        $path = $this->resolveProposalPath($root, $proposalId);
-        $proposal = $this->proposalParser->parseFile($path);
-        if ($proposal->id !== $proposalId) {
-            throw new ValidationException($path, null, $proposalId, 'proposal file does not carry the requested ID');
-        }
+        $path = RecordFile::proposalPath($root, $proposalId)
+            ?? throw new ValidationException($root, null, $proposalId, 'proposal file not found: ' . $proposalId);
+        $proposal = RecordFile::read($path, $proposalId)->proposal();
         if ($proposal->status !== ProposalStatus::CANDIDATE) {
             throw new ValidationException(
                 $path,
@@ -83,8 +78,20 @@ final readonly class FindingClassifier
         ?ValidationCase $validationCase = null,
         ?string $taskIdPattern = null,
     ): Finding {
-        $path = $this->resolveFindingPath($root, $findingId);
-        $finding = $this->parser->parseFile($path);
+        return TransitionLock::run($root, fn (): Finding => $this->classifyLocked($root, $findingId, $classification, $patternKey, $validationCase, $taskIdPattern));
+    }
+
+    private function classifyLocked(
+        string $root,
+        string $findingId,
+        LearningClassification $classification,
+        ?string $patternKey,
+        ?ValidationCase $validationCase,
+        ?string $taskIdPattern,
+    ): Finding {
+        $path = RecordFile::findingPath($root, $findingId)
+            ?? throw new ValidationException($root, null, $findingId, 'finding file not found: ' . $findingId);
+        $finding = RecordFile::read($path, $findingId)->finding();
         if ($finding->status !== FindingStatus::VALIDATED) {
             throw new ValidationException(
                 $path,
@@ -124,30 +131,6 @@ final readonly class FindingClassifier
         $this->replaceAtomically($path, $encoded, $findingId);
 
         return $updated;
-    }
-
-    private function resolveProposalPath(string $root, string $proposalId): string
-    {
-        foreach ($this->proposalLifecycle->directories() as $directory) {
-            $path = $root . '/proposals/' . $directory . '/' . $proposalId . '.json';
-            if (is_file($path)) {
-                return $path;
-            }
-        }
-
-        throw new ValidationException($root, null, $proposalId, 'proposal file not found: ' . $proposalId);
-    }
-
-    private function resolveFindingPath(string $root, string $findingId): string
-    {
-        foreach ($this->lifecycle->directories() as $directory) {
-            $path = $root . '/findings/' . $directory . '/' . $findingId . '.json';
-            if (is_file($path)) {
-                return $path;
-            }
-        }
-
-        throw new ValidationException($root, null, $findingId, 'finding file not found: ' . $findingId);
     }
 
     private function replaceAtomically(string $path, string $content, string $findingId): void

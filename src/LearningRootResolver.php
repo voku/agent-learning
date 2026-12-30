@@ -52,63 +52,106 @@ final class LearningRootResolver
     }
 
     /**
-     * Whether this is the `.agent-loop/learning` of a project that has recorded nothing yet: it is missing or empty.
-     * Any other path without records is more likely a wrong path, so it stays an error.
+     * The learning root of a project that has recorded nothing yet: its place is missing or empty, while the project
+     * already has an `.agent-loop` directory. Null when a root was found, or when nothing says that this is a project:
+     * a path without records is then more likely a wrong path, so it stays an error.
      */
-    public function isUnusedProjectRoot(string $root): bool
+    public function unusedLearningRoot(?string $root = null, ?string $startDirectory = null): ?string
     {
-        $path = rtrim(str_replace('\\', '/', $root), '/');
-        if (!str_ends_with('/' . $path, '/' . self::DEFAULT_LEARNING_ROOT) || !is_dir(dirname($path))) {
-            return false;
+        if ($root !== null && trim($root) !== '') {
+            $path = rtrim(str_replace('\\', '/', $root), '/');
+            if (str_ends_with('/' . $path, '/' . self::DEFAULT_LEARNING_ROOT) && is_dir(dirname($path)) && $this->isEmptyPlace($path)) {
+                return $path;
+            }
+
+            return is_dir($path) && $this->locate($path) === null ? $this->unusedIn($path) : null;
+        }
+        if ($this->search($startDirectory) !== null) {
+            return null;
+        }
+        foreach ($this->directoriesUpwards($startDirectory) as $directory) {
+            $unused = $this->unusedIn($directory);
+            if ($unused !== null) {
+                return $unused;
+            }
         }
 
+        return null;
+    }
+
+    private function unusedIn(string $projectDirectory): ?string
+    {
+        if (!is_dir($projectDirectory . '/.agent-loop')) {
+            return null;
+        }
+        $path = $this->configuredLearningRootFromInitJson($projectDirectory) ?? $projectDirectory . '/' . self::DEFAULT_LEARNING_ROOT;
+
+        return $this->isEmptyPlace($path) ? $path : null;
+    }
+
+    private function isEmptyPlace(string $path): bool
+    {
         return !file_exists($path) || (is_dir($path) && array_diff((array) scandir($path), ['.', '..', '.derived']) === []);
     }
 
     private function discover(?string $startDirectory): string
+    {
+        return $this->search($startDirectory)
+            ?? throw new ValidationException($startDirectory ?? (string) getcwd(), null, null, 'cannot find .agent-loop/learning root; pass --root for an explicit learning root');
+    }
+
+    /** The learning root of the nearest project at or above the start directory. */
+    private function search(?string $startDirectory): ?string
+    {
+        foreach ($this->directoriesUpwards($startDirectory) as $directory) {
+            $found = $this->projectLearningRoot($directory);
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<string> */
+    private function directoriesUpwards(?string $startDirectory): array
     {
         $start = $startDirectory ?? getcwd();
         if ($start === false || $start === '') {
             throw new ValidationException('.', null, null, 'cannot determine current working directory');
         }
         $directory = $this->normalizeExistingDirectory($start);
-        while (true) {
-            $candidatePath = $this->configuredLearningRootFromInitJson($directory);
-            if ($candidatePath !== null && is_dir($candidatePath) && $this->isLearningRoot($candidatePath)) {
-                return $this->normalizeExistingDirectory($candidatePath);
-            }
-
-            $candidatePath = $directory . '/' . self::DEFAULT_LEARNING_ROOT;
-            if (is_dir($candidatePath) && $this->isLearningRoot($candidatePath)) {
-                return $this->normalizeExistingDirectory($candidatePath);
-            }
-            $parent = dirname($directory);
-            if ($parent === $directory) {
-                break;
-            }
-            $directory = $parent;
+        $directories = [$directory];
+        while (dirname($directory) !== $directory) {
+            $directory = dirname($directory);
+            $directories[] = $directory;
         }
-        throw new ValidationException($start, null, null, 'cannot find .agent-loop/learning root; pass --root for an explicit learning root');
+
+        return $directories;
     }
 
     private function resolveExplicit(string $root): string
     {
+        return $this->locate($root) ?? throw new ValidationException($root, null, null, 'directory is not an agent-learning root');
+    }
+
+    /** A learning root itself, or the one of a project directory. */
+    private function locate(string $root): ?string
+    {
         $directory = $this->normalizeExistingDirectory($root);
-        if ($this->isLearningRoot($directory)) {
-            return $directory;
+
+        return $this->isLearningRoot($directory) ? $directory : $this->projectLearningRoot($directory);
+    }
+
+    private function projectLearningRoot(string $projectDirectory): ?string
+    {
+        foreach ([$this->configuredLearningRootFromInitJson($projectDirectory), $projectDirectory . '/' . self::DEFAULT_LEARNING_ROOT] as $path) {
+            if ($path !== null && is_dir($path) && $this->isLearningRoot($path)) {
+                return $this->normalizeExistingDirectory($path);
+            }
         }
 
-        $candidatePath = $this->configuredLearningRootFromInitJson($directory);
-        if ($candidatePath !== null && is_dir($candidatePath) && $this->isLearningRoot($candidatePath)) {
-            return $this->normalizeExistingDirectory($candidatePath);
-        }
-
-        $candidatePath = $directory . '/' . self::DEFAULT_LEARNING_ROOT;
-        if (is_dir($candidatePath) && $this->isLearningRoot($candidatePath)) {
-            return $this->normalizeExistingDirectory($candidatePath);
-        }
-
-        throw new ValidationException($root, null, null, 'directory is not an agent-learning root');
+        return null;
     }
 
     private function configuredLearningRootFromInitJson(string $projectDirectory): ?string

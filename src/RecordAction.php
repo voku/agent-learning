@@ -33,8 +33,12 @@ final readonly class RecordAction
                 new self('proposal-reject', ProposalStatus::REJECTED->value, ['actor', 'reason']),
                 $action === Action::NO_DURABLE_LEARNING ? new self('proposal-acknowledge', ProposalStatus::ACKNOWLEDGED->value, ['actor', 'reason']) : null,
             ])),
-            ProposalStatus::APPROVED => [new self('proposal-mark-applied', ProposalStatus::APPLIED->value, ['actor', 'commit', 'validation'])],
-            ProposalStatus::APPLIED => [new self('proposal-retire', ProposalStatus::RETIRED->value, ['actor', 'reason'])],
+            ProposalStatus::APPROVED => [
+                new self('proposal-mark-applied', ProposalStatus::APPLIED->value, ['actor', 'commit', 'validation']),
+                // Only an applied constraint from the same Findings can take the place of an approved change.
+                new self('proposal-retire', ProposalStatus::RETIRED->value, ['actor', 'reason', 'superseded_by']),
+            ],
+            ProposalStatus::APPLIED => [new self('proposal-retire', ProposalStatus::RETIRED->value, ['actor', 'reason'], ['superseded_by'])],
             ProposalStatus::REJECTED, ProposalStatus::RETIRED, ProposalStatus::ACKNOWLEDGED => [],
         };
     }

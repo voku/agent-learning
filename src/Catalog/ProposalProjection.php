@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace voku\AgentLearning\Catalog;
 
+use voku\AgentLearning\ConstraintSpecification;
 use voku\AgentLearning\Proposal;
 
 final readonly class ProposalProjection
@@ -51,6 +52,10 @@ final readonly class ProposalProjection
         public ?string $rejectedBy = null,
         // Why the proposal was made. `reason` holds the reason of the decision once one is recorded.
         public ?string $proposalReason = null,
+        // The wording the change replaces, when it replaces some.
+        public ?string $currentWording = null,
+        // The rule a constraint Proposal asks for. Approving the Proposal approves all of it.
+        public ?ConstraintSpecification $constraint = null,
     ) {
     }
 
@@ -67,7 +72,9 @@ final readonly class ProposalProjection
             'scope' => $this->scope,
             'source_findings' => $this->sourceFindingIds,
             'source_tasks' => $this->sourceTaskIds,
+            'current_wording' => $this->currentWording,
             'proposed_change' => $this->proposedChange,
+            'constraint' => $this->constraint?->toArray(),
             'reason' => $this->reason,
             'proposal_reason' => $this->proposalReason,
             'boundary' => $this->boundary,
@@ -149,6 +156,8 @@ final readonly class ProposalProjection
             self::recordedString($proposal, 'rejected_at'),
             self::recordedString($proposal, 'rejected_by'),
             self::recordedString($proposal, 'proposal_reason'),
+            $proposal->old,
+            $proposal->constraint,
         );
     }
 }

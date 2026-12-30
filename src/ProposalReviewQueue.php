@@ -20,6 +20,10 @@ final readonly class ProposalReviewQueue
 {
     private const int REASON_EXCERPT_CHARS = 220;
 
+    public function __construct(private ?string $taskIdPattern = null)
+    {
+    }
+
     /**
      * @param list<string> $probeFiles files to measure the proposed wording against, relative to the project root or absolute
      *
@@ -28,7 +32,7 @@ final readonly class ProposalReviewQueue
     public function build(string $learningRoot, string $projectRoot, array $probeFiles = [], ?DateTimeImmutable $now = null): array
     {
         $now ??= new DateTimeImmutable();
-        $all = (new LearningCatalog($learningRoot))->proposals();
+        $all = (new LearningCatalog($learningRoot, taskIdPattern: $this->taskIdPattern))->proposals();
 
         $probeTexts = [];
         foreach ($probeFiles as $probeFile) {
