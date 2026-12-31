@@ -20,7 +20,7 @@ php bin/agent-learning finding-capture --root infra/doc/agent-learning \
 ```
 
 ### 2. Transition Findings to Validated
-Run the test or PHPStan check that proves the fix. A human validates the finding: show them the result, ask them to confirm the conclusion, then record what they said:
+Run the test or PHPStan check that proves the fix. A human validates the finding: show them the result, ask them to confirm the conclusion, then record what they said. Without that confirmation, leave it a candidate:
 ```bash
 php bin/agent-learning finding-transition --root infra/doc/agent-learning \
   <finding-id> validated --by <human> --conclusion "<what they confirmed>"
